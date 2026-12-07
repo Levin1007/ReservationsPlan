@@ -1,0 +1,13 @@
+{
+  "name": "reservationsplan",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.cjs -i ./src/css/input.css -o ./dist/styles.css --minify",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}
