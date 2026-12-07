@@ -28,6 +28,26 @@
     @apply overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900;
   }
 
+  .app-header {
+    @apply border-b border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .app-main {
+    @apply mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8;
+  }
+
+  .app-nav {
+    @apply mb-6 flex min-h-12 flex-wrap items-end gap-1 border-b border-slate-200 dark:border-slate-800;
+  }
+
+  .app-nav-link {
+    @apply inline-flex min-h-12 items-center border-b-2 border-transparent px-3 py-2.5 text-sm font-semibold text-slate-600 transition hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100;
+  }
+
+  .app-nav-link-active {
+    @apply border-teal-700 text-teal-800 dark:border-teal-400 dark:text-teal-300;
+  }
+
   .field-control {
     @apply w-full rounded border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-teal-400;
   }
@@ -38,5 +58,13 @@
 
   .secondary-button {
     @apply inline-flex min-h-10 items-center justify-center rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-teal-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+  }
+
+  .page-section {
+    @apply mb-6;
+  }
+
+  .page-heading {
+    @apply text-xl font-bold text-slate-700 dark:text-slate-100;
   }
 }

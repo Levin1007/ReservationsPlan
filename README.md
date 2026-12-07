@@ -1,31 +1,64 @@
 # Reservationsplan 0.1
 
-Eine lokale Reservation-App für Sitzungszimmer und Geräte. Die Anwendung benötigt zur Laufzeit weder Server noch Internet.
+Lokale Offline-Anwendung zur Reservation von Räumen und Geräten für eine Berufsfachschule.
 
-## Start
+## Schnellstart
 
-1. Node.js installieren.
-2. Im Projektordner `npm install` ausführen.
-3. Mit `npm run build:css` die lokale Tailwind-CSS-Datei erstellen.
-4. `index.html` im Browser öffnen. Ein Anwendungsserver und eine Internetverbindung sind nicht nötig.
+Voraussetzung: Node.js und npm.
 
-## Tests
+```powershell
+npm install
+npm run build:css
+npm test
+```
 
-`npm test` führt die Tests mit dem eingebauten Node.js-Test-Runner aus (`node --test`).
+Danach `index.html` im Browser öffnen. Ein lokaler statischer Server ist für die Entwicklung empfohlen:
+
+```powershell
+npx serve .
+```
 
 ## Anmeldung
 
-Beim ersten Start wird ein lokales Admin-Konto angelegt:
+Beim ersten Start wird das lokale Administrator-Konto angelegt:
 
 - Benutzername: `admin`
 - Passwort: `Admin123!`
 
-Neue Konten werden immer als Benutzer erstellt. Benutzer können nur eigene Reservationen stornieren; der Admin darf alle Einträge stornieren und sieht in der Reservierungsliste die Namen.
+Neue Konten erhalten die Rolle `user`. Nur der Administrator kann einem Konto die Eigentümerrolle zuweisen.
 
-## Daten und Einschränkungen
+Hinweis: Diese Anmeldung ist nur für die lokale Demo bestimmt und bietet keine produktionsreife Sicherheit.
 
-- Reservationen und Konten werden im Browser in `localStorage` gespeichert und bleiben auf demselben Browserprofil und Gerät erhalten.
-- JSON-Export und -Import dienen der manuellen Sicherung und Übertragung. Beim Import werden Version, Felder und zeitliche Konflikte geprüft.
-- Die Anmeldung ist eine lokale Browser-Simulation und keine serverseitige Zugriffskontrolle. Konten und Hashes können technisch nicht vor Zugriffen durch dieselbe Person geschützt werden.
-- Es gibt keine Synchronisierung zwischen Geräten oder Benutzenden, keine Datenbank, keine Reservationen über Mitternacht und keine serverseitige Sicherung.
-- Die Oberfläche verwendet ausschliesslich lokale Dateien. Der Anwendung werden keine Daten vorgeladen; Reservierungen bleiben nur im lokalen Browser gespeichert.
+## Seiten
+
+- [index.html](index.html): Anmeldung und Registrierung
+- [overview.html](overview.html): Ressourcenübersicht, Monats- und Wochenkalender
+- [reservation.html](reservation.html): Reservation erstellen oder bearbeiten
+- [objects.html](objects.html): Objektübersicht
+- [object.html](object.html): Objekt erstellen oder bearbeiten
+- [users.html](users.html): Benutzerrollen und Eigentümerrechte
+- [admin.html](admin.html): Auslastung je Objekt
+
+## Implementierte Funktionen
+
+- Monats- und Wochenkalender mit Tagesdetails
+- Konfliktprüfung bei gleichen Ressourcen und Zeitfenstern
+- Wöchentliche und monatliche Wiederholungen bis 52 Termine
+- Objekt-, Eigentümer- und Administratorrechte
+- Lokale Browser-Mitteilungen
+- Synchronisierung zwischen offenen Tabs desselben Browserprofils
+- JSON-Validierung beim Import
+
+## Dokumentation
+
+Die ausführliche Dokumentation mit Installation, Datenmodell, Rollen, Abläufen, Tests, Screenshots und Grenzen steht in [docs/DOKUMENTATION.md](docs/DOKUMENTATION.md).
+
+## Daten und bekannte Grenzen
+
+- Daten werden in `localStorage` gespeichert.
+- Anmeldung und Rollen schützen keine Daten gegen direkte Manipulation im Browser.
+- Keine geräteübergreifende Synchronisierung.
+- Keine E-Mail-Benachrichtigungen oder servergesicherten Sitzungen.
+- Keine Reservationen über Mitternacht.
+- Keine Bearbeitung oder Stornierung der gesamten Wiederholungsserie auf einmal.
+- Kein Server, keine Datenbank und kein externes CDN.
