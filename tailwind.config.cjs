@@ -1,5 +1,5 @@
 module.exports = {
-  content: ['./index.html', './src/js/**/*.js'],
+  content: ['./*.html', './src/**/*.js'],
   darkMode: 'media',
   theme: {
     extend: {},

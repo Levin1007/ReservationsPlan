@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reservationsplan - Übersicht</title>
+  <link rel="stylesheet" href="./dist/styles.css"><script type="module" src="./src/js/main.js"></script>
+</head>
+<body data-page="overview" class="min-h-screen bg-slate-100 text-slate-700 antialiased dark:bg-slate-950 dark:text-slate-100">
+  <div id="app-view">
+    <header class="app-header"><div class="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8"><h1 class="text-xl font-bold">Reservationsplan</h1><div class="flex flex-wrap items-center gap-2 sm:gap-3"><button type="button" id="browser-notifications-button" class="secondary-button" hidden>Browser-Mitteilungen</button><span id="current-user-label" class="text-sm"></span><button type="button" id="logout-button" class="secondary-button">Abmelden</button></div></div></header>
+    <main class="app-main">
+      <nav id="main-nav" class="app-nav overflow-x-auto" aria-label="Hauptnavigation">
+        <a data-page-link="overview" href="overview.html" class="app-nav-link app-nav-link-active whitespace-nowrap">Übersicht &amp; Reservation</a>
+        <a data-page-link="admin" href="admin.html" class="nav-admin app-nav-link whitespace-nowrap" hidden>Auslastung</a>
+        <a data-page-link="objects" href="objects.html" class="nav-objects app-nav-link whitespace-nowrap" hidden>Objekte</a>
+        <a data-page-link="users" href="users.html" class="nav-users app-nav-link whitespace-nowrap" hidden>Benutzerrollen</a>
+      </nav>
+      <section class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]"><div><div class="mb-3 flex items-end justify-between gap-2"><div><p class="text-sm font-medium text-teal-800 dark:text-teal-300">Heute, <span id="today-label"></span></p><h2 class="mt-1 text-xl font-bold">Ressourcen</h2></div><span id="reservation-count" class="rounded bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"></span></div><div id="overview-list" class="app-panel px-4 md:grid md:grid-cols-2 md:gap-x-6"></div>
+        <section class="mt-6" aria-labelledby="calendar-heading">
+          <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p class="text-sm font-medium text-teal-800 dark:text-teal-300">Monatsansicht</p>
+              <h2 id="calendar-heading" class="mt-1 text-xl font-bold">Auslastung</h2>
+            </div>
+            <label class="flex items-center gap-2 text-sm"><span class="text-slate-600 dark:text-slate-300">Objekt</span><select id="calendar-resource" class="field-control min-w-44"></select></label>
+          </div>
+          <div class="app-panel p-4 sm:p-5">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="inline-flex rounded border border-slate-300 dark:border-slate-600" role="group" aria-label="Kalenderansicht">
+                <button type="button" id="calendar-view-week" class="rounded-l px-3 py-2 text-sm font-medium">Woche</button>
+                <button type="button" id="calendar-view-month" class="rounded-r border-l border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-600">Monat</button>
+              </div>
+              <button type="button" id="calendar-prev" class="secondary-button min-h-9 px-3" aria-label="Vorheriger Monat">Zurueck</button>
+              <h3 id="calendar-title" class="text-base font-semibold text-slate-700 dark:text-slate-100"></h3>
+              <button type="button" id="calendar-next" class="secondary-button min-h-9 px-3" aria-label="Naechster Monat">Weiter</button>
+            </div>
+            <div id="calendar-grid" role="grid" aria-label="Monatskalender"></div>
+            <div id="calendar-day-details" class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800" aria-live="polite"></div>
+            <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600 dark:text-slate-300">
+              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span>frei</span>
+              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-amber-500"></span>teilweise belegt</span>
+              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-red-500"></span>voll belegt</span>
+            </div>
+          </div>
+        </section>
+        <section class="mt-8"><h2 class="mb-2 text-xl font-bold">Alle Reservationen</h2><div id="reservations-view" class="app-panel px-4"></div></section></div><aside class="app-panel h-fit p-5 lg:sticky lg:top-5"><p class="text-sm font-medium text-teal-800 dark:text-teal-300">Neue Buchung</p><h2 class="mt-1 text-lg font-bold">Zeitfenster reservieren</h2><p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Ressource, Datum und Uhrzeit auswählen.</p><a href="reservation.html" class="primary-button mt-5 w-full">Reservation erfassen</a></aside></section>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="de-CH">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reservationsplan - Objekte</title><link rel="stylesheet" href="./dist/styles.css"><script type="module" src="./src/js/main.js"></script></head>
+<body data-page="objects" class="min-h-screen bg-slate-100 text-slate-700 antialiased dark:bg-slate-950 dark:text-slate-100">
+<header class="app-header"><div class="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8"><h1 class="text-xl font-bold">Reservationsplan</h1><div class="flex flex-wrap items-center gap-2 sm:gap-3"><span id="current-user-label" class="text-sm"></span><button type="button" id="logout-button" class="secondary-button">Abmelden</button></div></div></header>
+<main class="app-main">
+<nav id="main-nav" class="app-nav overflow-x-auto" aria-label="Hauptnavigation"><a data-page-link="overview" href="overview.html" class="app-nav-link whitespace-nowrap">Übersicht &amp; Reservation</a><a data-page-link="admin" href="admin.html" class="nav-admin app-nav-link whitespace-nowrap" hidden>Auslastung</a><a data-page-link="objects" href="objects.html" class="nav-objects app-nav-link app-nav-link-active whitespace-nowrap">Objekte</a><a data-page-link="users" href="users.html" class="nav-users app-nav-link whitespace-nowrap" hidden>Benutzerrollen</a></nav>
+<div class="mb-4 flex items-end justify-between gap-3"><div><p class="text-sm font-medium text-teal-800 dark:text-teal-300">Objektverwaltung</p><h2 class="mt-1 text-xl font-bold">Räume und Geräte</h2></div><a href="object.html" class="primary-button">Objekt erstellen</a></div><div id="objects-view" class="app-panel px-4"></div><p id="objects-message" class="mt-3 min-h-6 text-sm" role="status"></p>
+</main>
+</body>
+</html>
