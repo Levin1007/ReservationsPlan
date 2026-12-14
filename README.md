@@ -22,6 +22,7 @@ Anschliessend die von `serve` angezeigte lokale Adresse öffnen. Tailwind CSS wi
 - Einzeltermine und Serien verwalten, einschliesslich Serienstorno mit Rollenprüfung
 - Monats- und Wochenkalender sowie Auslastung einsehen
 - Räume und Geräte mit Beschreibung, Standort, Kapazität und Ausstattung verwalten
+- Demoobjekte mit Beispielbildern und vollständigen Angaben beim ersten Start ergänzen
 - JSON-Sicherung von Reservationen, Objekten und Benutzern exportieren und importieren
 - CSV-Export und -Import von Reservationen
 - Konten mit Benutzer-, Eigentümer- und Administratorrolle verwalten

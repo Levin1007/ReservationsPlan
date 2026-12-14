@@ -56,6 +56,8 @@ Das Kennwort ist für die lokale Demo bestimmt und soll nach der ersten Anmeldun
 
 Auf der Übersichtsseite lassen sich Ressourcen nach Suchbegriff oder Standort, Datum, Uhrzeit, Kategorie und Personen- beziehungsweise Stückzahl filtern. Die Karten zeigen Beschreibung, Standort, Kapazität und Ausstattung. Für das gewählte Zeitfenster wird ein Konflikt mit bestehenden Reservationen angezeigt. Die Suche ist eine Vorschau; beim Speichern prüft die Anwendung nochmals alle Termine.
 
+Die fünf eingebauten Ressourcen erhalten beim ersten Start Beispielbeschreibungen, Standorte, Kapazitäten, Ausstattungen und lokale SVG-Bilder. Zusätzlich gibt es das Beispielobjekt «Test IPA» mit dem bereitgestellten WebP-Bild. Bereits gespeicherte Demoobjekte werden beim Laden um fehlende Angaben ergänzt; vorhandene Bilder und Angaben bleiben erhalten.
+
 ### Reservation erstellen und bearbeiten
 
 Eine Reservation besteht aus Ressource, Datum, Start- und Endzeit. Zweck, Personen- oder Stückzahl und zusätzliche Hinweise sind optional. Eine Endzeit vor der Startzeit bezeichnet eine Reservation bis zum Folgetag. Bei neuen Reservationen können wöchentliche oder monatliche Wiederholungen mit bis zu 52 Terminen festgelegt werden.
@@ -143,7 +145,7 @@ Der aktuelle Bestand umfasst **21 Tests**:
 | 9 | JSON-Format prüfen und gültige Reservationen importieren |
 | 10 | CSV-Werte mit Sonderzeichen exportieren und importieren |
 | 11 | Ungültigen CSV-Import ohne Datenänderung ablehnen |
-| 12 | Leeren Startzustand prüfen |
+| 12 | Alte Demoobjekte um fehlende Angaben und Test-IPA-Beispiel ergänzen |
 | 13 | Benutzerregistrierung und Admin-Anmeldung prüfen |
 | 14 | Eigentümerkonto und Objektzuordnung speichern |
 | 15 | JSON-Import mit sich überschneidenden Reservationen ablehnen |

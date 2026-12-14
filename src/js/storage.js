@@ -6,6 +6,43 @@ const SESSION_KEY = 'reservationsplan.session.v1';
 const OBJECTS_KEY = 'reservationsplan.objects.v1';
 const NOTIFICATIONS_KEY = 'reservationsplan.notifications.v1';
 const PASSWORD_ITERATIONS = 210000;
+const DEFAULT_OBJECTS = [
+  {
+    id: 'object-1', name: 'Sitzungszimmer A', ownerId: null, category: 'Raum',
+    description: 'Helles Sitzungszimmer für Teamsitzungen, Gespräche und kurze Workshops.',
+    location: 'Dorfstrasse 1 · Erdgeschoss', capacity: 12,
+    amenities: 'Beamer, Whiteboard, HDMI-Anschluss, Videokonferenz', imageUrl: './assets/sitzungszimmer-a.svg',
+  },
+  {
+    id: 'object-2', name: 'Sitzungszimmer B', ownerId: null, category: 'Raum',
+    description: 'Kompakter Besprechungsraum für Gruppenarbeiten und vertrauliche Gespräche.',
+    location: 'Dorfstrasse 1 · 1. Stock', capacity: 8,
+    amenities: 'Whiteboard, Flipchart, Moderationsmaterial', imageUrl: './assets/sitzungszimmer-b.svg',
+  },
+  {
+    id: 'object-3', name: 'Beamer', ownerId: null, category: 'Gerät',
+    description: 'Mobiler Projektor für Präsentationen im Unterricht oder in Sitzungen.',
+    location: 'Dorfstrasse 1 · Materialausgabe', capacity: 1,
+    amenities: 'HDMI, Stromkabel, Fernbedienung, Transporttasche', imageUrl: './assets/beamer.svg',
+  },
+  {
+    id: 'object-4', name: 'Laptop 1', ownerId: null, category: 'Gerät',
+    description: 'Mobiler Laptop für Unterricht, Präsentationen und Gruppenarbeiten.',
+    location: 'Dorfstrasse 1 · Materialausgabe', capacity: 1,
+    amenities: 'Ladegerät, WLAN, HDMI-Anschluss', imageUrl: './assets/laptop-1.svg',
+  },
+  {
+    id: 'object-5', name: 'Laptop 2', ownerId: null, category: 'Gerät',
+    description: 'Zweiter mobiler Laptop für Unterricht, Präsentationen und Gruppenarbeiten.',
+    location: 'Dorfstrasse 1 · Materialausgabe', capacity: 1,
+    amenities: 'Ladegerät, WLAN, HDMI-Anschluss', imageUrl: './assets/laptop-2.svg',
+  },
+  {
+    id: 'object-test-ipa', name: 'Test IPA', ownerId: null, category: 'Raum',
+    description: 'IPA Testobjekt', location: 'Dorfstrasse 1', capacity: 4,
+    amenities: 'IPA', imageUrl: './assets/test-ipa.webp',
+  },
+];
 let serverStorageEnabled = false;
 let serverWriteQueue = Promise.resolve();
 
@@ -313,14 +350,28 @@ export function loadObjects(storage = globalThis.localStorage) {
   const store = requireStorage(storage);
   const raw = store.getItem(OBJECTS_KEY);
   if (!raw) {
-    const objects = ['Sitzungszimmer A', 'Sitzungszimmer B', 'Beamer', 'Laptop 1', 'Laptop 2']
-      .map((name, index) => ({ id: `object-${index + 1}`, name, ownerId: null }));
+    const objects = DEFAULT_OBJECTS.map((object) => ({ ...object }));
     store.setItem(OBJECTS_KEY, JSON.stringify({ version: 1, objects }));
     return objects;
   }
   try {
     const parsed = JSON.parse(raw);
-    return parsed?.version === 1 && Array.isArray(parsed.objects) ? parsed.objects : [];
+    if (parsed?.version !== 1 || !Array.isArray(parsed.objects)) return [];
+    const objects = parsed.objects.map((object) => {
+      const template = DEFAULT_OBJECTS.find((item) => item.id === object.id || item.name.toLocaleLowerCase('de-CH') === String(object.name ?? '').toLocaleLowerCase('de-CH'));
+      if (!template) return object;
+      const enriched = { ...template, ...object };
+      for (const field of ['category', 'description', 'location', 'capacity', 'amenities', 'imageUrl']) {
+        if (enriched[field] === undefined || enriched[field] === null || enriched[field] === '') enriched[field] = template[field];
+      }
+      return enriched;
+    });
+    const hasBuiltInObject = objects.some((object) => DEFAULT_OBJECTS.some((item) => item.id !== 'object-test-ipa' && item.id === object.id));
+    if (hasBuiltInObject && !objects.some((object) => object.name.toLocaleLowerCase('de-CH') === 'test ipa')) {
+      objects.push({ ...DEFAULT_OBJECTS.find((item) => item.id === 'object-test-ipa') });
+    }
+    if (JSON.stringify(objects) !== JSON.stringify(parsed.objects)) saveObjects(objects, store);
+    return objects;
   } catch {
     return [];
   }

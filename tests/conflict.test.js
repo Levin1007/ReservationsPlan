@@ -118,13 +118,27 @@ test('ungültiger CSV-Import lässt vorhandene Reservationen unverändert', () =
   assert.deepEqual(loadReservations(storage), [existing]);
 });
 
-test('ohne gespeicherte Daten startet die Anwendung leer', () => {
+test('alte Demoobjekte erhalten fehlende Beschreibungen und das Beispielobjekt', () => {
   const values = new Map();
+  values.set('reservationsplan.objects.v1', JSON.stringify({ version: 1, objects: [
+    { id: 'object-1', name: 'Sitzungszimmer A', ownerId: null },
+    { id: 'object-2', name: 'Sitzungszimmer B', ownerId: null },
+    { id: 'object-3', name: 'Beamer', ownerId: null },
+    { id: 'object-4', name: 'Laptop 1', ownerId: null },
+    { id: 'object-5', name: 'Laptop 2', ownerId: null },
+  ] }));
   const storage = {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
   };
   assert.deepEqual(loadReservations(storage), []);
+  const objects = loadObjects(storage);
+  assert.equal(objects.length, 6);
+  assert.equal(objects.every((object) => object.category && object.description && object.location && object.capacity && object.amenities && object.imageUrl), true);
+  assert.deepEqual(
+    [objects[5].name, objects[5].description, objects[5].location, objects[5].capacity, objects[5].amenities],
+    ['Test IPA', 'IPA Testobjekt', 'Dorfstrasse 1', 4, 'IPA'],
+  );
 });
 
 test('neue Konten sind Benutzer und der lokale Admin kann sich anmelden', async () => {
