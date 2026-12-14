@@ -37,8 +37,8 @@ window.addEventListener('storage', (event) => {
 });
 loadReservations();
 loadObjects();
-ensureAdminUser();
 await initializeServerStorage();
+await ensureAdminUser();
 let currentUser = getCurrentUser();
 let reservations = loadReservations();
 let objects = loadObjects();
@@ -134,11 +134,11 @@ function setupLogin() {
 
   document.querySelector('#login-tab').addEventListener('click', () => setMode(false));
   document.querySelector('#register-tab').addEventListener('click', () => setMode(true));
-  document.querySelector('#login-form').addEventListener('submit', (event) => {
+  document.querySelector('#login-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     try {
-      currentUser = loginUser(form.elements.username.value, form.elements.password.value);
+      currentUser = await loginUser(form.elements.username.value, form.elements.password.value);
       go('overview.html');
     } catch (error) {
       showMessage(document.querySelector('#login-message'), error.message, true);
@@ -149,9 +149,9 @@ function setupLogin() {
     event.preventDefault();
     const form = event.currentTarget;
     try {
-      const user = registerUser(form.elements.username.value, form.elements.displayName.value, form.elements.password.value, false);
+      const user = await registerUser(form.elements.username.value, form.elements.displayName.value, form.elements.password.value, false);
       await flushServerStorage();
-      currentUser = loginUser(user.username, form.elements.password.value);
+      currentUser = await loginUser(user.username, form.elements.password.value);
       go('overview.html');
     } catch (error) {
       showMessage(document.querySelector('#register-message'), error.message, true);

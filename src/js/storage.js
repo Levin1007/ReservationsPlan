@@ -5,6 +5,7 @@ const USERS_KEY = 'reservationsplan.users.v1';
 const SESSION_KEY = 'reservationsplan.session.v1';
 const OBJECTS_KEY = 'reservationsplan.objects.v1';
 const NOTIFICATIONS_KEY = 'reservationsplan.notifications.v1';
+const PASSWORD_ITERATIONS = 210000;
 let serverStorageEnabled = false;
 let serverWriteQueue = Promise.resolve();
 
@@ -68,13 +69,61 @@ export async function uploadObjectImage(file) {
   return result.url;
 }
 
-export function hashPassword(password) {
+function legacyHashPassword(password) {
   let hash = 2166136261;
   for (let index = 0; index < password.length; index += 1) {
     hash ^= password.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
   return `fvn1-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function bytesToHex(bytes) {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(value) {
+  if (!/^(?:[0-9a-f]{2})+$/i.test(value)) return null;
+  return Uint8Array.from(value.match(/.{2}/g), (pair) => Number.parseInt(pair, 16));
+}
+
+async function derivePassword(password, salt, iterations) {
+  if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
+    throw new Error('Für die Kennwortverschlüsselung wird ein Browser mit Web-Crypto-Unterstützung benötigt.');
+  }
+  const key = await globalThis.crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const result = await globalThis.crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
+  return new Uint8Array(result);
+}
+
+export async function hashPassword(password) {
+  if (!globalThis.crypto?.getRandomValues) {
+    throw new Error('Für die Kennwortverschlüsselung wird ein Browser mit Web-Crypto-Unterstützung benötigt.');
+  }
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const hash = await derivePassword(password, salt, PASSWORD_ITERATIONS);
+  return `pbkdf2$${PASSWORD_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(hash)}`;
+}
+
+async function verifyPassword(password, storedHash) {
+  if (typeof storedHash !== 'string') return { valid: false, upgradedHash: null };
+  if (storedHash.startsWith('fvn1-')) {
+    const valid = legacyHashPassword(password) === storedHash;
+    return { valid, upgradedHash: valid ? await hashPassword(password) : null };
+  }
+  const [, iterationText, saltText, hashText] = storedHash.split('$');
+  const iterations = Number(iterationText);
+  const salt = hexToBytes(saltText ?? '');
+  const expected = hexToBytes(hashText ?? '');
+  if (!storedHash.startsWith('pbkdf2$') || !Number.isSafeInteger(iterations) || iterations < 1 || !salt || !expected) {
+    return { valid: false, upgradedHash: null };
+  }
+  const actual = await derivePassword(password, salt, iterations);
+  let difference = actual.length ^ expected.length;
+  for (let index = 0; index < Math.max(actual.length, expected.length); index += 1) {
+    difference |= (actual[index] ?? 0) ^ (expected[index] ?? 0);
+  }
+  return { valid: difference === 0, upgradedHash: null };
 }
 
 function requireStorage(storage) {
@@ -111,7 +160,7 @@ export function saveReservations(reservations, storage = globalThis.localStorage
   }
 }
 
-export function ensureAdminUser(storage = globalThis.localStorage) {
+export async function ensureAdminUser(storage = globalThis.localStorage) {
   const store = requireStorage(storage);
   const users = loadUsers(store);
   if (!users.some((user) => user.username === 'admin')) {
@@ -120,10 +169,17 @@ export function ensureAdminUser(storage = globalThis.localStorage) {
       username: 'admin',
       displayName: 'Administrator',
       role: 'admin',
-      passwordHash: hashPassword('Admin123!'),
+      passwordHash: await hashPassword('Admin123!'),
     });
     store.setItem(USERS_KEY, JSON.stringify({ version: 1, users }));
     persistServerState(store);
+  } else {
+    const admin = users.find((user) => user.username === 'admin');
+    if (admin.passwordHash === legacyHashPassword('Admin123!')) {
+      admin.passwordHash = await hashPassword('Admin123!');
+      store.setItem(USERS_KEY, JSON.stringify({ version: 1, users }));
+      persistServerState(store);
+    }
   }
   return users;
 }
@@ -140,7 +196,7 @@ export function loadUsers(storage = globalThis.localStorage) {
   }
 }
 
-export function registerUser(username, displayName, password, isOwner = false, storage = globalThis.localStorage) {
+export async function registerUser(username, displayName, password, isOwner = false, storage = globalThis.localStorage) {
   if (typeof isOwner !== 'boolean') {
     storage = isOwner;
     isOwner = false;
@@ -150,7 +206,7 @@ export function registerUser(username, displayName, password, isOwner = false, s
   if (!cleanUsername || !cleanDisplayName || password.length < 6) {
     throw new Error('Benutzername, Name und ein Passwort mit mindestens 6 Zeichen sind erforderlich.');
   }
-  const users = ensureAdminUser(storage);
+  const users = await ensureAdminUser(storage);
   if (users.some((user) => user.username === cleanUsername)) {
     throw new Error('Dieser Benutzername ist bereits vergeben.');
   }
@@ -160,7 +216,7 @@ export function registerUser(username, displayName, password, isOwner = false, s
     displayName: cleanDisplayName,
     role: 'user',
     isOwner: Boolean(isOwner),
-    passwordHash: hashPassword(password),
+    passwordHash: await hashPassword(password),
   };
   users.push(user);
   requireStorage(storage).setItem(USERS_KEY, JSON.stringify({ version: 1, users }));
@@ -168,11 +224,16 @@ export function registerUser(username, displayName, password, isOwner = false, s
   return user;
 }
 
-export function loginUser(username, password, storage = globalThis.localStorage) {
-  const users = ensureAdminUser(storage);
+export async function loginUser(username, password, storage = globalThis.localStorage) {
+  const users = await ensureAdminUser(storage);
   const user = users.find((item) => item.username === username.trim().toLowerCase());
-  if (!user || user.passwordHash !== hashPassword(password)) {
+  const verification = user ? await verifyPassword(password, user.passwordHash) : { valid: false, upgradedHash: null };
+  if (!verification.valid) {
     throw new Error('Benutzername oder Passwort ist falsch.');
+  }
+  if (verification.upgradedHash) {
+    user.passwordHash = verification.upgradedHash;
+    saveUsers(users, storage);
   }
   requireStorage(storage).setItem(SESSION_KEY, JSON.stringify({ userId: user.id }));
   return user;
@@ -187,7 +248,7 @@ export function getCurrentUser(storage = globalThis.localStorage) {
     return null;
   }
   if (!session?.userId) return null;
-  return ensureAdminUser(store).find((user) => user.id === session.userId) ?? null;
+  return loadUsers(store).find((user) => user.id === session.userId) ?? null;
 }
 
 export function saveUsers(users, storage = globalThis.localStorage) {
@@ -196,7 +257,7 @@ export function saveUsers(users, storage = globalThis.localStorage) {
 }
 
 export function setUserOwner(userId, isOwner, storage = globalThis.localStorage) {
-  const users = ensureAdminUser(storage).map((user) => user.id === userId ? { ...user, isOwner: Boolean(isOwner) } : user);
+  const users = loadUsers(storage).map((user) => user.id === userId ? { ...user, isOwner: Boolean(isOwner) } : user);
   saveUsers(users, storage);
   return users;
 }

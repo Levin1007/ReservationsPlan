@@ -124,25 +124,25 @@ test('ohne gespeicherte Daten startet die Anwendung leer', () => {
   assert.deepEqual(loadReservations(storage), []);
 });
 
-test('neue Konten sind Benutzer und der lokale Admin kann sich anmelden', () => {
+test('neue Konten sind Benutzer und der lokale Admin kann sich anmelden', async () => {
   const values = new Map();
   const storage = {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
   };
-  const user = registerUser('neuer', 'Neuer Benutzer', 'geheim1', storage);
+  const user = await registerUser('neuer', 'Neuer Benutzer', 'geheim1', storage);
   assert.equal(user.role, 'user');
-  assert.equal(loginUser('admin', 'Admin123!', storage).role, 'admin');
-  assert.equal(loginUser('NEUER', 'geheim1', storage).role, 'user');
+  assert.equal((await loginUser('admin', 'Admin123!', storage)).role, 'admin');
+  assert.equal((await loginUser('NEUER', 'geheim1', storage)).role, 'user');
 });
 
-test('Eigentümer-Konto und Objekte werden lokal gespeichert', () => {
+test('Eigentümer-Konto und Objekte werden lokal gespeichert', async () => {
   const values = new Map();
   const storage = {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
   };
-  const owner = registerUser('besitzer', 'Fiktiver Besitzer', 'geheim1', true, storage);
+  const owner = await registerUser('besitzer', 'Fiktiver Besitzer', 'geheim1', true, storage);
   assert.equal(owner.isOwner, true);
   const objects = loadObjects(storage);
   saveObjects([...objects, { id: 'object-neu', name: 'Projektor 2', ownerId: owner.id }], storage);
