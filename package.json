@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "python server.py",
     "build:css": "tailwindcss -c tailwind.config.cjs -i ./src/css/input.css -o ./dist/styles.css --minify",
     "test": "node --test"
   },

@@ -26,8 +26,8 @@ export function validateReservation(reservation, allowedResources = RESOURCES) {
     return { valid: false, error: 'Bitte gib gültige Uhrzeiten ein.' };
   }
 
-  if (end <= start) {
-    return { valid: false, error: 'Die Endzeit muss nach der Startzeit liegen.' };
+  if (end === start) {
+    return { valid: false, error: 'Start- und Endzeit dürfen nicht identisch sein.' };
   }
 
   return { valid: true, error: '' };
@@ -60,11 +60,41 @@ export function createRecurringCandidates(baseCandidate, repeatType = 'none', re
 }
 
 export function findConflict(candidate, reservations) {
-  // Gleiche End- und Startzeiten berühren sich nur; sie gelten nicht als Überschneidung.
-  return reservations.find((reservation) =>
-    reservation.resource === candidate.resource
-    && reservation.date === candidate.date
-    && candidate.start < reservation.end
-    && candidate.end > reservation.start,
-  ) ?? null;
+  const candidateInterval = getReservationInterval(candidate);
+  return reservations.find((reservation) => {
+    if (reservation.resource !== candidate.resource) return false;
+    const interval = getReservationInterval(reservation);
+    return candidateInterval.start < interval.end && candidateInterval.end > interval.start;
+  }) ?? null;
+}
+
+export function getReservationInterval(reservation) {
+  const day = Date.parse(`${reservation.date}T00:00:00Z`) / 60000;
+  const [startHour, startMinute] = reservation.start.split(':').map(Number);
+  const [endHour, endMinute] = reservation.end.split(':').map(Number);
+  const start = day + startHour * 60 + startMinute;
+  let end = day + endHour * 60 + endMinute;
+  if (end <= start) end += 24 * 60;
+  return { start, end };
+}
+
+export function getReservationSegment(reservation, date) {
+  const dayStart = Date.parse(`${date}T00:00:00Z`) / 60000;
+  const dayEnd = dayStart + 24 * 60;
+  const interval = getReservationInterval(reservation);
+  const start = Math.max(interval.start, dayStart);
+  const end = Math.min(interval.end, dayEnd);
+  if (start >= end) return null;
+  return {
+    start: formatMinuteOfDay(start - dayStart),
+    end: formatMinuteOfDay(end - dayStart),
+    continuesFromPrevious: interval.start < dayStart,
+    continuesToNext: interval.end > dayEnd,
+    durationMinutes: end - start,
+  };
+}
+
+function formatMinuteOfDay(minutes) {
+  if (minutes === 24 * 60) return '24:00';
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }

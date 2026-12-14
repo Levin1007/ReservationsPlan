@@ -1,4 +1,6 @@
 
+import { findConflict, getReservationInterval, getReservationSegment } from './conflict.js';
+
 function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -6,19 +8,14 @@ function element(tag, className = '', text = '') {
   return node;
 }
 
-function reservationLine(reservation, includeName = true) {
-  const line = element('li', 'flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 last:border-0 dark:border-slate-800');
-  const details = element('span', 'text-sm tabular-nums text-slate-700 dark:text-slate-200', `${reservation.start}–${reservation.end}${includeName ? ` · ${reservation.name}` : ''}`);
-  line.append(details);
-  return line;
-}
-
 export function renderOverview(container, reservations, today, objects) {
   container.replaceChildren();
   for (const resource of objects.map((object) => object.name)) {
     const bookings = reservations
-      .filter((reservation) => reservation.resource === resource && reservation.date === today)
-      .sort((a, b) => a.start.localeCompare(b.start));
+      .filter((reservation) => reservation.resource === resource)
+      .map((reservation) => ({ reservation, segment: getReservationSegment(reservation, today) }))
+      .filter((item) => item.segment)
+      .sort((a, b) => a.segment.start.localeCompare(b.segment.start));
     const section = element('section', 'border-b border-slate-100 py-3 last:border-0 dark:border-slate-800');
     const heading = element('div', 'flex flex-wrap items-center justify-between gap-2');
     heading.append(element('h3', 'text-sm font-semibold text-slate-700 dark:text-slate-100', resource));
@@ -30,7 +27,12 @@ export function renderOverview(container, reservations, today, objects) {
     section.append(heading);
     if (bookings.length) {
       const list = element('ul', 'mt-2');
-      for (const booking of bookings) list.append(reservationLine(booking, false));
+      for (const { reservation, segment } of bookings) {
+        const label = `${segment.continuesFromPrevious ? 'Fortsetzung ' : ''}${segment.start}–${segment.end}${segment.continuesToNext ? ' · bis morgen' : ''}`;
+        const item = element('li', 'flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 last:border-0 dark:border-slate-800');
+        item.append(element('span', 'text-sm tabular-nums text-slate-700 dark:text-slate-200', label));
+        list.append(item);
+      }
       section.append(list);
     } else {
       section.append(element('p', 'mt-2 text-sm text-slate-500 dark:text-slate-400', 'Heute keine Reservationen'));
@@ -39,11 +41,80 @@ export function renderOverview(container, reservations, today, objects) {
   }
 }
 
+export function renderResourceCards(container, objects, reservations, criteria, onBook) {
+  container.replaceChildren();
+  const query = criteria.query.trim().toLocaleLowerCase('de-CH');
+  const matches = objects.filter((object) => {
+    if (criteria.category && object.category !== criteria.category) return false;
+    if (criteria.guests && Number(object.capacity) && Number(object.capacity) < Number(criteria.guests)) return false;
+    const searchable = [object.name, object.category, object.location, object.description, object.amenities].join(' ').toLocaleLowerCase('de-CH');
+    return !query || searchable.includes(query);
+  });
+  if (!matches.length) {
+    container.append(element('div', 'col-span-full rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-900', 'Keine passenden Ressourcen gefunden. Ändere Suchbegriff, Kategorie oder Personenzahl.'));
+    return;
+  }
+
+  for (const object of matches) {
+    const hasSlot = Boolean(criteria.date && criteria.start && criteria.end);
+    const candidate = { resource: object.name, date: criteria.date, start: criteria.start, end: criteria.end };
+    const conflict = hasSlot
+      ? findConflict(candidate, reservations)
+      : null;
+    const card = element('article', 'overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700 dark:bg-slate-900');
+    const cover = element('div', 'relative h-48 bg-gradient-to-br from-teal-100 via-sky-50 to-slate-100 dark:from-teal-950 dark:via-slate-800 dark:to-slate-900');
+    const icon = element('span', 'absolute inset-0 grid place-items-center text-5xl text-blue-800/70 dark:text-blue-200/70', object.category === 'Gerät' ? '▣' : object.category === 'Fahrzeug' ? '◇' : '⌂');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.hidden = Boolean(object.imageUrl);
+    cover.append(icon);
+    if (object.imageUrl) {
+      const image = element('img', 'h-full w-full object-cover');
+      image.src = object.imageUrl;
+      image.alt = `Bild von ${object.name}`;
+      image.loading = 'lazy';
+      image.onerror = () => { image.remove(); icon.hidden = false; };
+      cover.append(image);
+    }
+    const badge = element('span', `absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-semibold shadow-sm ${!hasSlot ? 'bg-slate-100 text-slate-700' : conflict ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-900'}`, !hasSlot ? 'Zeit auswählen' : conflict ? 'Zu dieser Zeit belegt' : 'Verfügbar');
+    cover.append(badge);
+    const body = element('div', 'p-4');
+    const titleRow = element('div', 'flex items-start justify-between gap-3');
+    const titleGroup = element('div', 'min-w-0');
+    titleGroup.append(element('p', 'text-xs font-semibold uppercase tracking-wide text-teal-800 dark:text-teal-300', object.category || 'Ressource'));
+    titleGroup.append(element('h3', 'mt-1 text-lg font-bold text-slate-900 dark:text-white', object.name));
+    titleRow.append(titleGroup);
+    if (object.capacity) titleRow.append(element('span', 'shrink-0 rounded bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200', `${object.capacity} Plätze / Stück`));
+    body.append(titleRow);
+    if (object.location) body.append(element('p', 'mt-2 text-sm text-slate-600 dark:text-slate-300', `⌖ ${object.location}`));
+    if (object.description) body.append(element('p', 'mt-2 line-clamp-2 text-sm text-slate-600 dark:text-slate-300', object.description));
+    if (object.amenities) body.append(element('p', 'mt-3 text-xs text-slate-500 dark:text-slate-400', object.amenities));
+    const actions = element('div', 'mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800');
+    actions.append(element('p', 'text-xs text-slate-500 dark:text-slate-400', `${criteria.date ? new Intl.DateTimeFormat('de-CH', { dateStyle: 'medium' }).format(new Date(`${criteria.date}T12:00:00`)) : 'Datum wählen'}${criteria.start && criteria.end ? ` · ${criteria.start}–${criteria.end}` : ''}`));
+    const button = element('a', 'primary-button shrink-0', conflict ? 'Andere Zeit wählen' : 'Jetzt reservieren');
+    button.href = `reservation.html?resource=${encodeURIComponent(object.name)}&date=${encodeURIComponent(criteria.date)}&start=${encodeURIComponent(criteria.start)}&end=${encodeURIComponent(criteria.end)}&guests=${encodeURIComponent(criteria.guests || 1)}`;
+    if (conflict) button.href = `reservation.html?resource=${encodeURIComponent(object.name)}&date=${encodeURIComponent(criteria.date)}&guests=${encodeURIComponent(criteria.guests || 1)}`;
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      onBook(button.href);
+    });
+    actions.append(button);
+    body.append(actions);
+    card.append(cover, body);
+    container.append(card);
+  }
+}
+
 export function renderReservations(container, reservations, onCancel, onEdit, currentUser, objects = []) {
   container.replaceChildren();
   const sorted = [...reservations].sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`));
   if (!sorted.length) {
-    container.append(element('p', 'py-6 text-sm text-slate-500 dark:text-slate-400', 'Noch keine Reservationen vorhanden.'));
+    const empty = element('div', 'flex flex-wrap items-center justify-between gap-4 py-6');
+    const copy = element('div');
+    copy.append(element('p', 'font-semibold text-slate-800 dark:text-slate-100', 'Noch keine Reservationen vorhanden.'), element('p', 'mt-1 text-sm text-slate-500 dark:text-slate-400', 'Suche oben nach einem freien Raum oder Gerät.'));
+    const browse = element('a', 'secondary-button', 'Ressourcen entdecken');
+    browse.href = '#results-heading';
+    empty.append(copy, browse);
+    container.append(empty);
     return;
   }
 
@@ -54,10 +125,13 @@ export function renderReservations(container, reservations, onCancel, onEdit, cu
     const isOwner = currentUser && reservation.ownerId === currentUser.id;
     const managesObject = currentUser?.isOwner && objects.some((object) => object.name === reservation.resource && object.ownerId === currentUser.id);
     const canCancel = currentUser?.role === 'admin' || isOwner || managesObject;
-    let privacyText = `${reservation.date} · ${reservation.start}–${reservation.end}`;
+    const endLabel = reservation.end <= reservation.start ? `${reservation.end} (+1 Tag)` : reservation.end;
+    let privacyText = `${reservation.date} · ${reservation.start}–${endLabel}`;
     if (currentUser?.role === 'admin' && reservation.name) privacyText += ` · ${reservation.name}`;
     if (isOwner && currentUser?.role === 'user') privacyText += ` · Deine Reservation`;
     details.append(element('p', 'mt-1 text-sm tabular-nums text-slate-600 dark:text-slate-300', privacyText));
+    if (reservation.purpose) details.append(element('p', 'mt-1 text-sm text-slate-600 dark:text-slate-300', `${reservation.purpose}${reservation.guests ? ` · ${reservation.guests} Person(en)` : ''}`));
+    if (reservation.notes && (isOwner || currentUser?.role === 'admin' || managesObject)) details.append(element('p', 'mt-1 text-xs text-slate-500 dark:text-slate-400', reservation.notes));
     if (canCancel) {
       const actions = element('div', 'flex gap-2');
       const edit = element('button', 'secondary-button min-h-9', 'Bearbeiten');
@@ -69,6 +143,12 @@ export function renderReservations(container, reservations, onCancel, onEdit, cu
       cancel.setAttribute('aria-label', `Reservation ${reservation.resource}, ${reservation.date}, ${reservation.start} stornieren`);
       cancel.addEventListener('click', () => onCancel(reservation.id));
       actions.append(edit, cancel);
+      if (reservation.seriesId) {
+        const cancelSeries = element('button', 'secondary-button min-h-9 border-red-200 text-red-700 dark:border-red-900 dark:text-red-300', 'Serie stornieren');
+        cancelSeries.type = 'button';
+        cancelSeries.addEventListener('click', () => onCancel(reservation.id, true));
+        actions.append(cancelSeries);
+      }
       row.append(details, actions);
     } else {
       row.append(details);
@@ -96,12 +176,11 @@ export function renderCalendar(container, titleContainer, reservations, objects,
 
   for (let day = 1; day <= daysInMonth; day += 1) {
     const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const dayReservations = reservations.filter((reservation) => reservation.date === date && (selectedResource === 'all' || reservation.resource === selectedResource));
-    const hours = dayReservations.reduce((total, reservation) => {
-      const [startHour, startMinute] = reservation.start.split(':').map(Number);
-      const [endHour, endMinute] = reservation.end.split(':').map(Number);
-      return total + (endHour * 60 + endMinute - startHour * 60 - startMinute) / 60;
-    }, 0);
+    const dayReservations = reservations
+      .filter((reservation) => selectedResource === 'all' || reservation.resource === selectedResource)
+      .map((reservation) => ({ reservation, segment: getReservationSegment(reservation, date) }))
+      .filter((item) => item.segment);
+    const hours = dayReservations.reduce((total, item) => total + item.segment.durationMinutes / 60, 0);
 
     const status = hours === 0 ? 'frei' : hours < 8 ? 'teilweise belegt' : 'voll belegt';
     const statusClass = hours === 0
@@ -148,12 +227,11 @@ export function renderWeek(container, titleContainer, reservations, selectedReso
     const date = new Date(start);
     date.setDate(start.getDate() + index);
     const dateKey = date.toLocaleDateString('sv-SE');
-    const dayReservations = reservations.filter((reservation) => reservation.date === dateKey && (selectedResource === 'all' || reservation.resource === selectedResource));
-    const hours = dayReservations.reduce((total, reservation) => {
-      const [startHour, startMinute] = reservation.start.split(':').map(Number);
-      const [endHour, endMinute] = reservation.end.split(':').map(Number);
-      return total + (endHour * 60 + endMinute - startHour * 60 - startMinute) / 60;
-    }, 0);
+    const dayReservations = reservations
+      .filter((reservation) => selectedResource === 'all' || reservation.resource === selectedResource)
+      .map((reservation) => getReservationSegment(reservation, dateKey))
+      .filter(Boolean);
+    const hours = dayReservations.reduce((total, segment) => total + segment.durationMinutes / 60, 0);
     const statusClass = hours === 0 ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950' : hours < 8 ? 'border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950' : 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950';
     const cell = element('button', `min-h-24 rounded border p-3 text-left ${statusClass}`);
     cell.type = 'button';
@@ -173,19 +251,22 @@ export function renderCalendarDay(container, date, reservations, selectedResourc
 
   container.append(element('h4', 'text-base font-semibold text-slate-700 dark:text-slate-100', dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)));
   const dayReservations = reservations
-    .filter((reservation) => reservation.date === date && (selectedResource === 'all' || reservation.resource === selectedResource))
-    .sort((a, b) => a.start.localeCompare(b.start));
+    .filter((reservation) => selectedResource === 'all' || reservation.resource === selectedResource)
+    .map((reservation) => ({ reservation, segment: getReservationSegment(reservation, date) }))
+    .filter((item) => item.segment)
+    .sort((a, b) => a.segment.start.localeCompare(b.segment.start));
 
   if (!dayReservations.length) {
     container.append(element('p', 'mt-2 text-sm text-slate-500 dark:text-slate-400', 'Keine Buchungen an diesem Tag.'));
     return;
   }
 
-  for (const reservation of dayReservations) {
+  for (const { reservation, segment } of dayReservations) {
     const row = element('article', 'mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 py-3 first:border-t-0 dark:border-slate-800');
     const details = element('div');
     details.append(element('p', 'text-sm font-semibold text-slate-700 dark:text-slate-100', reservation.resource));
-    let privacyText = `${reservation.start}–${reservation.end}`;
+    let privacyText = `${segment.continuesFromPrevious ? 'Fortsetzung ab ' : ''}${segment.start}–${segment.end}`;
+    if (segment.continuesToNext) privacyText += ' · Fortsetzung am Folgetag';
     if (currentUser.role === 'admin' && reservation.name) privacyText += ` · ${reservation.name}`;
     if (reservation.ownerId === currentUser.id) privacyText += ' · Deine Reservation';
     details.append(element('p', 'mt-1 text-sm text-slate-600 dark:text-slate-300', privacyText));
@@ -200,6 +281,12 @@ export function renderCalendarDay(container, date, reservations, selectedResourc
       cancel.type = 'button';
       cancel.addEventListener('click', () => onCancel(reservation.id));
       actions.append(edit, cancel);
+      if (reservation.seriesId) {
+        const cancelSeries = element('button', 'secondary-button min-h-9 border-red-200 text-red-700 dark:border-red-900 dark:text-red-300', 'Serie stornieren');
+        cancelSeries.type = 'button';
+        cancelSeries.addEventListener('click', () => onCancel(reservation.id, true));
+        actions.append(cancelSeries);
+      }
       row.append(details, actions);
     } else {
       row.append(details);
@@ -213,9 +300,8 @@ export function renderAdmin(container, reservations, objects) {
   const stats = objects.map((object) => object.name).map((resource) => {
     const bookings = reservations.filter((reservation) => reservation.resource === resource);
     const hours = bookings.reduce((total, reservation) => {
-      const [startHour, startMinute] = reservation.start.split(':').map(Number);
-      const [endHour, endMinute] = reservation.end.split(':').map(Number);
-      return total + (endHour * 60 + endMinute - startHour * 60 - startMinute) / 60;
+      const interval = getReservationInterval(reservation);
+      return total + (interval.end - interval.start) / 60;
     }, 0);
     return { resource, count: bookings.length, hours };
   });

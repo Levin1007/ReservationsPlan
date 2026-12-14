@@ -5,6 +5,68 @@ const USERS_KEY = 'reservationsplan.users.v1';
 const SESSION_KEY = 'reservationsplan.session.v1';
 const OBJECTS_KEY = 'reservationsplan.objects.v1';
 const NOTIFICATIONS_KEY = 'reservationsplan.notifications.v1';
+let serverStorageEnabled = false;
+let serverWriteQueue = Promise.resolve();
+
+function localCollections(storage = globalThis.localStorage) {
+  const read = (key, field) => {
+    try { return JSON.parse(storage.getItem(key) ?? 'null')?.[field] ?? []; } catch { return []; }
+  };
+  return {
+    reservations: read(STORAGE_KEY, 'reservations'),
+    objects: read(OBJECTS_KEY, 'objects'),
+    users: read(USERS_KEY, 'users'),
+    notifications: read(NOTIFICATIONS_KEY, 'notifications'),
+  };
+}
+
+function persistServerState(storage = globalThis.localStorage) {
+  if (!serverStorageEnabled) return;
+  const snapshot = JSON.stringify(localCollections(storage));
+  serverWriteQueue = serverWriteQueue.catch(() => {}).then(async () => {
+    const response = await fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: snapshot });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  });
+}
+
+export async function flushServerStorage() {
+  await serverWriteQueue;
+}
+
+export async function initializeServerStorage(storage = globalThis.localStorage) {
+  try {
+    const response = await fetch('/api/state');
+    if (!response.ok) return false;
+    const remote = await response.json();
+    const hasServerData = Object.values(remote).some((items) => Array.isArray(items) && items.length > 0);
+    if (hasServerData) {
+      storage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, reservations: remote.reservations ?? [] }));
+      storage.setItem(OBJECTS_KEY, JSON.stringify({ version: 1, objects: remote.objects ?? [] }));
+      storage.setItem(USERS_KEY, JSON.stringify({ version: 1, users: remote.users ?? [] }));
+      storage.setItem(NOTIFICATIONS_KEY, JSON.stringify({ version: 1, notifications: remote.notifications ?? [] }));
+    } else {
+      const local = localCollections(storage);
+      if (Object.values(local).some((items) => items.length)) {
+        const saveResponse = await fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(local) });
+        if (!saveResponse.ok) throw new Error(`HTTP ${saveResponse.status}`);
+      }
+    }
+    serverStorageEnabled = true;
+    return true;
+  } catch (error) {
+    console.warn('Server-Speicher nicht verfügbar; verwende Browserspeicher.', error);
+    return false;
+  }
+}
+
+export async function uploadObjectImage(file) {
+  const body = new FormData();
+  body.append('image', file);
+  const response = await fetch('/api/images', { method: 'POST', body });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error ?? 'Bild-Upload fehlgeschlagen.');
+  return result.url;
+}
 
 export function hashPassword(password) {
   let hash = 2166136261;
@@ -41,6 +103,7 @@ export function loadReservations(storage = globalThis.localStorage) {
 
 export function saveReservations(reservations, storage = globalThis.localStorage) {
   requireStorage(storage).setItem(STORAGE_KEY, JSON.stringify({ version: 1, reservations }));
+  persistServerState(storage);
   if ('BroadcastChannel' in globalThis) {
     const channel = new BroadcastChannel('reservationsplan-reservations');
     channel.postMessage({ changed: true });
@@ -60,6 +123,7 @@ export function ensureAdminUser(storage = globalThis.localStorage) {
       passwordHash: hashPassword('Admin123!'),
     });
     store.setItem(USERS_KEY, JSON.stringify({ version: 1, users }));
+    persistServerState(store);
   }
   return users;
 }
@@ -100,6 +164,7 @@ export function registerUser(username, displayName, password, isOwner = false, s
   };
   users.push(user);
   requireStorage(storage).setItem(USERS_KEY, JSON.stringify({ version: 1, users }));
+  persistServerState(storage);
   return user;
 }
 
@@ -127,6 +192,7 @@ export function getCurrentUser(storage = globalThis.localStorage) {
 
 export function saveUsers(users, storage = globalThis.localStorage) {
   requireStorage(storage).setItem(USERS_KEY, JSON.stringify({ version: 1, users }));
+  persistServerState(storage);
 }
 
 export function setUserOwner(userId, isOwner, storage = globalThis.localStorage) {
@@ -158,6 +224,7 @@ export function loadObjects(storage = globalThis.localStorage) {
 
 export function saveObjects(objects, storage = globalThis.localStorage) {
   requireStorage(storage).setItem(OBJECTS_KEY, JSON.stringify({ version: 1, objects }));
+  persistServerState(storage);
 }
 
 export function loadNotifications(storage = globalThis.localStorage) {
@@ -176,15 +243,115 @@ export function addNotification(userId, message, storage = globalThis.localStora
   const notifications = loadNotifications(storage);
   notifications.unshift({ id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `note-${Date.now()}`, userId, message, read: false, createdAt: new Date().toISOString() });
   requireStorage(storage).setItem(NOTIFICATIONS_KEY, JSON.stringify({ version: 1, notifications }));
+  persistServerState(storage);
 }
 
 export function markNotificationsRead(userId, storage = globalThis.localStorage) {
   const notifications = loadNotifications(storage).map((notification) => notification.userId === userId ? { ...notification, read: true } : notification);
   requireStorage(storage).setItem(NOTIFICATIONS_KEY, JSON.stringify({ version: 1, notifications }));
+  persistServerState(storage);
 }
 
 export function exportReservations(reservations) {
   return JSON.stringify({ version: 1, reservations }, null, 2);
+}
+
+const CSV_COLUMNS = ['id', 'seriesId', 'resource', 'date', 'start', 'end', 'ownerId', 'name'];
+
+export function exportReservationsCsv(reservations) {
+  const rows = [CSV_COLUMNS, ...reservations.map((reservation) => CSV_COLUMNS.map((column) => reservation[column] ?? ''))];
+  return `\uFEFF${rows.map((row) => row.map(escapeCsvValue).join(';')).join('\r\n')}`;
+}
+
+export function importReservationsCsv(csvText, storage = globalThis.localStorage) {
+  const rows = parseCsv(csvText);
+  const headers = rows.shift()?.map((header) => header.trim());
+  if (!headers || CSV_COLUMNS.some((column) => !headers.includes(column)) || headers.length !== CSV_COLUMNS.length) {
+    throw new Error(`CSV-Spalten müssen genau diese Felder enthalten: ${CSV_COLUMNS.join(', ')}.`);
+  }
+
+  const reservations = rows.filter((row) => row.some((value) => value !== '')).map((row, index) => {
+    if (row.length !== headers.length) throw new Error(`CSV-Zeile ${index + 2} hat eine falsche Spaltenanzahl.`);
+    const values = Object.fromEntries(headers.map((header, column) => [header, row[column]]));
+    return {
+      id: values.id,
+      seriesId: values.seriesId || null,
+      resource: values.resource,
+      date: values.date,
+      start: values.start,
+      end: values.end,
+      ownerId: values.ownerId || null,
+      name: values.name,
+    };
+  });
+
+  const validReservations = validateImportData({ version: 1, reservations }, storage);
+  saveReservations(validReservations, storage);
+  return validReservations;
+}
+
+function escapeCsvValue(value) {
+  const text = String(value);
+  return /[;"\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+function parseCsv(text) {
+  const input = String(text).replace(/^\uFEFF/, '');
+  const firstLine = input.split(/\r?\n/, 1)[0];
+  const delimiter = firstLine.includes(';') ? ';' : ',';
+  const rows = [];
+  let row = [];
+  let value = '';
+  let quoted = false;
+  let quoteClosed = false;
+
+  for (let index = 0; index < input.length; index += 1) {
+    const character = input[index];
+    if (quoted) {
+      if (character === '"' && input[index + 1] === '"') {
+        value += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = false;
+        quoteClosed = true;
+      } else {
+        value += character;
+      }
+    } else if (quoteClosed && character === delimiter) {
+      row.push(value);
+      value = '';
+      quoteClosed = false;
+    } else if (quoteClosed && (character === '\n' || character === '\r')) {
+      if (character === '\r' && input[index + 1] === '\n') index += 1;
+      row.push(value);
+      rows.push(row);
+      row = [];
+      value = '';
+      quoteClosed = false;
+    } else if (quoteClosed) {
+      throw new Error('CSV enthält unerwartete Zeichen nach einem Anführungszeichen.');
+    } else if (character === '"') {
+      if (value !== '') throw new Error('CSV enthält ein falsch gesetztes Anführungszeichen.');
+      quoted = true;
+    } else if (character === delimiter) {
+      row.push(value);
+      value = '';
+    } else if (character === '\n' || character === '\r') {
+      if (character === '\r' && input[index + 1] === '\n') index += 1;
+      row.push(value);
+      rows.push(row);
+      row = [];
+      value = '';
+    } else {
+      value += character;
+    }
+  }
+  if (quoted) throw new Error('CSV enthält ein nicht geschlossenes Anführungszeichen.');
+  if (value !== '' || row.length || quoteClosed) {
+    row.push(value);
+    rows.push(row);
+  }
+  return rows;
 }
 
 export function importReservations(jsonText, storage = globalThis.localStorage) {
@@ -215,7 +382,7 @@ function validateImportData(data, storage = globalThis.localStorage) {
     if (!result.valid || typeof reservation.id !== 'string' || !reservation.id.trim() || ids.has(reservation.id)) {
       throw new Error('Die Datei enthält eine ungültige oder doppelte Reservation.');
     }
-    if (reservation.ownerId !== undefined && (typeof reservation.ownerId !== 'string' || !reservation.ownerId.trim())) {
+    if (reservation.ownerId !== undefined && reservation.ownerId !== null && (typeof reservation.ownerId !== 'string' || !reservation.ownerId.trim())) {
       throw new Error('Die Datei enthält eine ungültige Besitzer-ID.');
     }
     if (findConflict(reservation, data.reservations.filter((item) => item.id !== reservation.id))) {

@@ -1,22 +1,26 @@
 # Reservationsplan 0.1
 
-Lokale Offline-Anwendung zur Reservation von Räumen und Geräten für eine Berufsfachschule.
+Lokale Buchungsanwendung für Räume und Geräte einer Berufsfachschule.
 
 ## Schnellstart
 
-Voraussetzung: Node.js und npm.
+Voraussetzung: Python 3.10 oder neuer, Node.js und npm.
 
 ```powershell
 npm install
 npm run build:css
-npm test
+npm start
 ```
 
-Danach `index.html` im Browser öffnen. Ein lokaler statischer Server ist für die Entwicklung empfohlen:
+Die Anwendung ist unter `http://127.0.0.1:8000` erreichbar. Nicht `index.html` direkt öffnen: Datenbank und Bild-Uploads benötigen den Server.
 
-```powershell
-npx serve .
-```
+## Datenspeicherung
+
+- Datensätze werden in `instance/reservationsplan.sqlite3` gespeichert.
+- Objektbilder liegen als Dateien in `instance/uploads/`. JPG, PNG, WebP und GIF bis 8 MB sind erlaubt.
+- Beim ersten Start importiert die App vorhandene Browserdaten dieses Browser-Ursprungs. Danach lädt sie die Daten vom Server.
+- Für Backups die Datenbankdatei und den Upload-Ordner gemeinsam sichern.
+- Standardmäßig ist der Server nur unter `127.0.0.1` erreichbar. Für gemeinsam genutzte Installationen braucht es eine abgesicherte Serverbereitstellung; diese lokale API ist nicht für das offene Internet gedacht.
 
 ## Anmeldung
 
@@ -44,10 +48,13 @@ Hinweis: Diese Anmeldung ist nur für die lokale Demo bestimmt und bietet keine 
 - Monats- und Wochenkalender mit Tagesdetails
 - Konfliktprüfung bei gleichen Ressourcen und Zeitfenstern
 - Wöchentliche und monatliche Wiederholungen bis 52 Termine
+- Serien einzeln oder als Ganzes bearbeiten und stornieren
+- Reservationen über Mitternacht mit korrekter Tagesaufteilung
 - Objekt-, Eigentümer- und Administratorrechte
 - Lokale Browser-Mitteilungen
 - Synchronisierung zwischen offenen Tabs desselben Browserprofils
-- JSON-Validierung beim Import
+- CSV-Export aller Reservationsfelder
+- Admin-CSV-Import mit vollständiger Prüfung vor dem Speichern
 
 ## Dokumentation
 
@@ -59,6 +66,5 @@ Die ausführliche Dokumentation mit Installation, Datenmodell, Rollen, Abläufen
 - Anmeldung und Rollen schützen keine Daten gegen direkte Manipulation im Browser.
 - Keine geräteübergreifende Synchronisierung.
 - Keine E-Mail-Benachrichtigungen oder servergesicherten Sitzungen.
-- Keine Reservationen über Mitternacht.
-- Keine Bearbeitung oder Stornierung der gesamten Wiederholungsserie auf einmal.
+- CSV-Import ersetzt alle gespeicherten Reservationen und ist nur für Admins verfügbar.
 - Kein Server, keine Datenbank und kein externes CDN.

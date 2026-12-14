@@ -108,7 +108,9 @@ Für eine neue Reservation können zusätzlich Wiederholungen gewählt werden:
 
 Beim monatlichen Wiederholen wird der ursprüngliche Kalendertag möglichst beibehalten. Für den 31. entstehen dadurch zum Beispiel `31.01.`, `28.02.`, `31.03.`.
 
-Bestehende Reservationen werden einzeln bearbeitet. Die Wiederholungsfelder sind beim Bearbeiten ausgeblendet.
+Bei einer Serienreservation kann beim Bearbeiten gewählt werden, ob nur der ausgewählte Termin oder die ganze Serie geändert wird. Beim Stornieren gibt es ebenfalls Einzel- und Serienaktionen.
+
+Eine Endzeit vor der Startzeit bezeichnet eine Reservation bis zum Folgetag. Sie wird in Kalender und Auslastung auf beide Kalendertage aufgeteilt.
 
 ### Objektverwaltung
 
@@ -299,8 +301,10 @@ Die Tests prüfen unter anderem:
 - Überschneidungen und angrenzende Zeitfenster
 - Eingabevalidierung
 - wöchentliche und monatliche Wiederholungen
+- Mitternachtsreservationen und Tagessegmente
+- CSV-Export und atomarer CSV-Import
 - Speichern und Laden
-- JSON-Import und Importabweisung
+- JSON- und CSV-Import sowie Importabweisung
 - Anmeldung und Rollen
 - Eigentümer- und Objektzuordnung
 
@@ -319,10 +323,9 @@ Für den produktiven Schulbetrieb ist zwingend eine serverseitige Lösung mit ei
 
 ## 13. Bekannte Grenzen
 
-- keine Reservation über Mitternacht
 - keine Benutzerkontenverwaltung ausser Eigentümerstatus
-- keine ganze Serie auf einmal bearbeiten oder stornieren
 - keine E-Mail-Benachrichtigungen
+- CSV-Import ist nur für Administratoren verfügbar und ersetzt alle Reservationen
 - keine geräteübergreifende Synchronisierung
 - keine Datenverschlüsselung
 - keine gleichzeitige Konfliktverriegelung zwischen mehreren Geräten
@@ -333,7 +336,6 @@ Für den produktiven Schulbetrieb ist zwingend eine serverseitige Lösung mit ei
 
 ### Kurzfristig
 
-- einzelne Serien bearbeiten oder als Gesamtserie stornieren
 - Such- und Filterfunktionen
 - Pagination bei vielen Reservationen
 - Bestätigungsdialoge vor Löschaktionen
@@ -356,12 +358,3 @@ Für den produktiven Schulbetrieb ist zwingend eine serverseitige Lösung mit ei
 - Offline-Synchronisierung mit Konfliktlösung
 - Audit-Log für Änderungen
 - Schulauthentisierung über LDAP, Entra ID oder einen anderen Identitätsdienst
-
-## 12. Bekannte Grenzen
-
-- Keine Mehrgeräte-Synchronisierung oder Synchronisation zwischen Browserprofilen
-- Keine echte Passwortsicherheit
-- Keine serverseitige Sperrung von Doppelbuchungen
-- Keine Rechtekontrolle gegen manipulierte Browserdaten
-- Keine automatisierte Zeitüberschreitung über Mitternacht
-- Keine echten Email-, Push- oder SMS-Mitteilungen

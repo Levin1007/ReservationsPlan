@@ -1,7 +1,12 @@
 import { createRecurringCandidates, findConflict, validateReservation } from './conflict.js';
 import {
   addNotification,
+  ensureAdminUser,
+  exportReservationsCsv,
+  flushServerStorage,
   getCurrentUser,
+  initializeServerStorage,
+  importReservationsCsv,
   loadNotifications,
   loadObjects,
   loadReservations,
@@ -13,8 +18,9 @@ import {
   saveObjects,
   saveReservations,
   setUserOwner,
+  uploadObjectImage,
 } from './storage.js';
-import { renderAdmin, renderCalendar, renderCalendarDay, renderOverview, renderReservations, renderWeek, showMessage } from './ui.js';
+import { renderAdmin, renderCalendar, renderCalendarDay, renderReservations, renderResourceCards, renderWeek, showMessage } from './ui.js';
 
 const page = document.body.dataset.page;
 
@@ -27,6 +33,10 @@ if ('BroadcastChannel' in window) {
 window.addEventListener('storage', (event) => {
   if (event.key === 'reservationsplan.v1' && page !== 'login') window.location.reload();
 });
+loadReservations();
+loadObjects();
+ensureAdminUser();
+await initializeServerStorage();
 let currentUser = getCurrentUser();
 let reservations = loadReservations();
 let objects = loadObjects();
@@ -42,6 +52,12 @@ function element(tag, className = '', text = '') {
   return node;
 }
 
+function shiftIsoDate(date, dayOffset) {
+  const shifted = new Date(`${date}T12:00:00`);
+  shifted.setDate(shifted.getDate() + dayOffset);
+  return shifted.toLocaleDateString('sv-SE');
+}
+
 function requireLogin() {
   if (!currentUser) go('index.html');
   return Boolean(currentUser);
@@ -49,6 +65,13 @@ function requireLogin() {
 
 function setupShell() {
   if (!currentUser) return;
+  const successMessage = sessionStorage.getItem('reservationsplan.success-message');
+  if (successMessage) {
+    sessionStorage.removeItem('reservationsplan.success-message');
+    const message = element('p', 'mb-4 rounded border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300', successMessage);
+    message.setAttribute('role', 'status');
+    document.querySelector('main')?.prepend(message);
+  }
   document.querySelectorAll('#current-user-label').forEach((label) => {
     const role = currentUser.role === 'admin'
       ? 'Admin'
@@ -69,7 +92,7 @@ function setupShell() {
   }
 
   document.querySelectorAll('#logout-button').forEach((button) => {
-    button.addEventListener('click', () => {
+    button.addEventListener('click', async () => {
       logoutUser();
       go('index.html');
     });
@@ -91,6 +114,20 @@ function setupLogin() {
     registerForm.classList.toggle('hidden', !registerMode);
     document.querySelector('#login-tab').setAttribute('aria-pressed', String(!registerMode));
     document.querySelector('#register-tab').setAttribute('aria-pressed', String(registerMode));
+    document.querySelector('#login-tab').classList.toggle('bg-white', !registerMode);
+    document.querySelector('#login-tab').classList.toggle('shadow-sm', !registerMode);
+    document.querySelector('#login-tab').classList.toggle('text-blue-800', !registerMode);
+    document.querySelector('#login-tab').classList.toggle('dark:bg-slate-700', !registerMode);
+    document.querySelector('#register-tab').classList.toggle('bg-white', registerMode);
+    document.querySelector('#register-tab').classList.toggle('shadow-sm', registerMode);
+    document.querySelector('#register-tab').classList.toggle('text-blue-800', registerMode);
+    document.querySelector('#register-tab').classList.toggle('dark:bg-slate-700', registerMode);
+    document.querySelector('#login-tab').classList.toggle('text-slate-600', registerMode);
+    document.querySelector('#login-tab').classList.toggle('dark:text-slate-300', registerMode);
+    document.querySelector('#login-tab').classList.toggle('dark:text-blue-200', !registerMode);
+    document.querySelector('#register-tab').classList.toggle('text-slate-600', !registerMode);
+    document.querySelector('#register-tab').classList.toggle('dark:text-slate-300', !registerMode);
+    document.querySelector('#register-tab').classList.toggle('dark:text-blue-200', registerMode);
   }
 
   document.querySelector('#login-tab').addEventListener('click', () => setMode(false));
@@ -105,12 +142,13 @@ function setupLogin() {
       showMessage(document.querySelector('#login-message'), error.message, true);
     }
   });
-  document.querySelector('#register-form').addEventListener('submit', (event) => {
+  document.querySelector('#register-form').addEventListener('submit', async (event) => {
     event.preventEvent?.();
     event.preventDefault();
     const form = event.currentTarget;
     try {
       const user = registerUser(form.elements.username.value, form.elements.displayName.value, form.elements.password.value, false);
+      await flushServerStorage();
       currentUser = loginUser(user.username, form.elements.password.value);
       go('overview.html');
     } catch (error) {
@@ -129,25 +167,75 @@ function setupOverview() {
   if (!requireLogin()) return;
   setupShell();
   const today = new Date().toLocaleDateString('sv-SE');
-  document.querySelector('#today-label').textContent = new Intl.DateTimeFormat('de-CH', { dateStyle: 'long' })
-    .format(new Date(`${today}T12:00:00`));
-
-  let visibleReservations = reservations;
-  if (currentUser.role === 'user' && currentUser.isOwner) {
-    const ownedNames = new Set(objects.filter((object) => object.ownerId === currentUser.id).map((object) => object.name));
-    visibleReservations = reservations.filter((reservation) => ownedNames.has(reservation.resource));
+  const searchForm = document.querySelector('#resource-search-form');
+  const searchDate = document.querySelector('#search-date');
+  searchDate.value = today;
+  searchDate.min = today;
+  const categorySelect = document.querySelector('#search-category');
+  for (const category of [...new Set(objects.map((object) => object.category).filter(Boolean))].sort()) {
+    categorySelect.append(new Option(category, category));
   }
+  const renderSearchResults = () => {
+    const criteria = {
+      query: document.querySelector('#search-query').value,
+      category: categorySelect.value,
+      date: searchDate.value,
+      start: document.querySelector('#search-start').value,
+      end: document.querySelector('#search-end').value,
+      guests: document.querySelector('#search-guests').value,
+    };
+    document.querySelector('#search-summary').className = 'mb-4 text-sm text-slate-600 dark:text-slate-300';
+    const candidate = { resource: 'search', date: criteria.date, start: criteria.start, end: criteria.end };
+    const invalidInterval = criteria.start && criteria.end && criteria.start === criteria.end;
+    if (invalidInterval) {
+      showMessage(document.querySelector('#search-summary'), 'Start- und Endzeit müssen unterschiedlich sein.', true);
+      document.querySelector('#resource-results').replaceChildren(element('p', 'col-span-full rounded-lg bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200', 'Bitte wähle ein gültiges Zeitfenster.'));
+      return;
+    }
+    renderResourceCards(document.querySelector('#resource-results'), objects, reservations, criteria, go);
+    const dayLabel = criteria.date ? new Intl.DateTimeFormat('de-CH', { dateStyle: 'full' }).format(new Date(`${criteria.date}T12:00:00`)) : 'Datum auswählen';
+    const count = objects.filter((object) => {
+      const query = criteria.query.trim().toLocaleLowerCase('de-CH');
+      const searchable = [object.name, object.category, object.location, object.description, object.amenities].join(' ').toLocaleLowerCase('de-CH');
+      return (!query || searchable.includes(query)) && (!criteria.category || object.category === criteria.category) && (!criteria.guests || !Number(object.capacity) || Number(object.capacity) >= Number(criteria.guests));
+    }).length;
+    const availabilityCount = objects.filter((object) => {
+      if (criteria.category && object.category !== criteria.category) return false;
+      const query = criteria.query.trim().toLocaleLowerCase('de-CH');
+      if (query && ![object.name, object.category, object.location, object.description, object.amenities].join(' ').toLocaleLowerCase('de-CH').includes(query)) return false;
+      if (criteria.guests && Number(object.capacity) && Number(object.capacity) < Number(criteria.guests)) return false;
+      return !criteria.date || !criteria.start || !criteria.end || !findConflict({ ...candidate, resource: object.name }, reservations);
+    }).length;
+    document.querySelector('#search-summary').textContent = `${count} Ressource(n) gefunden${criteria.date && criteria.start && criteria.end ? ` · ${availabilityCount} davon frei am ${dayLabel} von ${criteria.start} bis ${criteria.end}` : ' · Wähle Datum und Uhrzeit, um die Verfügbarkeit zu prüfen'}.`;
+  };
+  searchForm.addEventListener('submit', (event) => { event.preventDefault(); renderSearchResults(); });
+  searchForm.addEventListener('input', renderSearchResults);
+  categorySelect.addEventListener('change', renderSearchResults);
+  renderSearchResults();
 
-  const cancel = (id) => {
+  const ownedNames = new Set(objects.filter((object) => object.ownerId === currentUser.id).map((object) => object.name));
+  const visibleReservations = currentUser.role === 'admin'
+    ? reservations
+    : reservations.filter((reservation) => reservation.ownerId === currentUser.id || (currentUser.isOwner && ownedNames.has(reservation.resource)));
+  document.querySelector('#my-reservations-heading').textContent = currentUser.role === 'admin' ? 'Alle Reservationen' : 'Deine Reservationen';
+
+  const cancel = async (id, entireSeries = false) => {
     const reservation = reservations.find((item) => item.id === id);
     if (!reservation || !canManageReservation(reservation)) return;
-    reservations = reservations.filter((item) => item.id !== id);
+    const targets = entireSeries && reservation.seriesId
+      ? reservations.filter((item) => item.seriesId === reservation.seriesId)
+      : [reservation];
+    const message = entireSeries
+      ? `Die ganze Serie mit ${targets.length} Terminen stornieren?`
+      : `Reservation am ${reservation.date} stornieren?`;
+    if (!window.confirm(message)) return;
+    const targetIds = new Set(targets.map((item) => item.id));
+    reservations = reservations.filter((item) => !targetIds.has(item.id));
     saveReservations(reservations);
-    setupOverview();
+    await flushServerStorage();
+    window.location.reload();
   };
   const edit = (reservation) => go(`reservation.html?id=${encodeURIComponent(reservation.id)}`);
-
-  renderOverview(document.querySelector('#overview-list'), reservations, today, objects);
 
   const calendarResource = document.querySelector('#calendar-resource');
   calendarResource.replaceChildren();
@@ -246,12 +334,13 @@ function setupOverview() {
   renderMonth();
   renderSelectedDay();
   renderReservations(document.querySelector('#reservations-view'), visibleReservations, cancel, edit, currentUser, objects);
-  document.querySelector('#reservation-count').textContent = `${reservations.length} Reservationen gespeichert`;
+  document.querySelector('#reservation-count').textContent = `${visibleReservations.length} ${currentUser.role === 'admin' ? 'Reservationen' : 'eigene Reservationen'}`;
 }
 
 function setupReservation() {
   if (!requireLogin()) return;
   setupShell();
+  const bookingParams = new URLSearchParams(window.location.search);
   const select = document.querySelector('#resource-page');
   select.replaceChildren();
   let ownedNames = null;
@@ -265,10 +354,26 @@ function setupReservation() {
     option.textContent = object.name;
     select.append(option);
   }
+  if ([...select.options].some((option) => option.value === bookingParams.get('resource'))) {
+    select.value = bookingParams.get('resource');
+  }
 
   const id = new URLSearchParams(window.location.search).get('id');
   const existing = reservations.find((reservation) => reservation.id === id);
   if (existing && !canManageReservation(existing)) go('overview.html');
+  const form = document.querySelector('#reservation-form-page');
+  const timeHint = element('p', '-mt-2 text-sm text-slate-500 dark:text-slate-400', 'Liegt die Endzeit vor der Startzeit, endet die Reservation am Folgetag.');
+  form.querySelector('#end-page').closest('.grid').after(timeHint);
+  const seriesScope = document.createElement('select');
+  seriesScope.className = 'field-control';
+  seriesScope.setAttribute('aria-label', 'Umfang der Serienbearbeitung');
+  seriesScope.append(new Option('Nur diesen Termin', 'single'), new Option('Ganze Serie', 'series'));
+  const scopeLabel = element('label', 'mb-1 block text-sm font-medium', 'Änderung anwenden auf');
+  scopeLabel.append(seriesScope);
+  const scopeField = element('div');
+  scopeField.hidden = true;
+  scopeField.append(scopeLabel);
+  form.querySelector('#form-message-page').before(scopeField);
   if (existing) {
     document.querySelector('#reservation-page-label').textContent = 'Bestehende Reservation';
     document.querySelector('#reservation-page-heading').textContent = 'Reservation bearbeiten';
@@ -276,12 +381,35 @@ function setupReservation() {
     document.querySelector('#date-page').value = existing.date;
     document.querySelector('#start-page').value = existing.start;
     document.querySelector('#end-page').value = existing.end;
+    document.querySelector('#booking-purpose-page').value = existing.purpose ?? '';
+    document.querySelector('#booking-guests-page').value = existing.guests ?? 1;
+    document.querySelector('#booking-notes-page').value = existing.notes ?? '';
     document.querySelector('#repeat-fields').hidden = true;
+    scopeField.hidden = !existing.seriesId;
   } else {
-    document.querySelector('#date-page').value = new Date().toLocaleDateString('sv-SE');
+    document.querySelector('#date-page').value = bookingParams.get('date') || new Date().toLocaleDateString('sv-SE');
+    document.querySelector('#start-page').value = bookingParams.get('start') || '';
+    document.querySelector('#end-page').value = bookingParams.get('end') || '';
+    document.querySelector('#booking-guests-page').value = bookingParams.get('guests') || '1';
   }
 
-  document.querySelector('#reservation-form-page').addEventListener('submit', (event) => {
+  const updateBookingSummary = () => {
+    const selectedObject = objects.find((object) => object.name === select.value);
+    document.querySelector('#booking-summary-resource').textContent = selectedObject?.name ?? 'Bitte auswählen';
+    document.querySelector('#booking-summary-info').textContent = [selectedObject?.category, selectedObject?.location, selectedObject?.capacity ? `Kapazität: ${selectedObject.capacity}` : ''].filter(Boolean).join(' · ');
+    const bookingDate = document.querySelector('#date-page').value;
+    const startTime = document.querySelector('#start-page').value;
+    const endTime = document.querySelector('#end-page').value;
+    const timeLabel = bookingDate ? new Intl.DateTimeFormat('de-CH', { dateStyle: 'full' }).format(new Date(`${bookingDate}T12:00:00`)) : 'Datum auswählen';
+    document.querySelector('#booking-summary-time').textContent = startTime && endTime ? `${timeLabel} · ${startTime}–${endTime}${endTime <= startTime ? ' (Folgetag)' : ''}` : timeLabel;
+    const guestCount = Math.max(1, Number(document.querySelector('#booking-guests-page').value) || 1);
+    document.querySelector('#booking-summary-guests').textContent = `${guestCount} ${guestCount === 1 ? 'Person / Stück' : 'Personen / Stück'}`;
+  };
+  form.addEventListener('input', updateBookingSummary);
+  form.addEventListener('change', updateBookingSummary);
+  updateBookingSummary();
+
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const baseCandidate = {
       id: existing?.id ?? crypto.randomUUID(),
@@ -291,40 +419,59 @@ function setupReservation() {
       end: document.querySelector('#end-page').value,
       ownerId: existing?.ownerId ?? currentUser.id,
       name: existing?.name ?? currentUser.displayName,
+      purpose: document.querySelector('#booking-purpose-page').value.trim(),
+      guests: Math.max(1, Number(document.querySelector('#booking-guests-page').value) || 1),
+      notes: document.querySelector('#booking-notes-page').value.trim(),
     };
     const repeatType = existing ? 'none' : document.querySelector('#repeat-type')?.value ?? 'none';
     const repeatCount = existing ? 1 : Math.max(1, Math.min(52, Number(document.querySelector('#repeat-count')?.value ?? 1)));
     const seriesId = existing?.seriesId ?? (repeatType !== 'none' ? crypto.randomUUID() : null);
-    const candidates = existing
-      ? [{ ...baseCandidate, id: existing.id, date: baseCandidate.date, seriesId: existing.seriesId ?? null }]
-      : createRecurringCandidates({ ...baseCandidate, seriesId }, repeatType, repeatCount);
+    let candidates;
+    if (existing) {
+      const editWholeSeries = Boolean(existing.seriesId && seriesScope.value === 'series');
+      const members = editWholeSeries ? reservations.filter((item) => item.seriesId === existing.seriesId) : [existing];
+      const dateOffset = Math.round((Date.parse(`${baseCandidate.date}T00:00:00Z`) - Date.parse(`${existing.date}T00:00:00Z`)) / 86400000);
+      candidates = members.map((member) => ({
+        ...member,
+        resource: baseCandidate.resource,
+        date: editWholeSeries ? shiftIsoDate(member.date, dateOffset) : baseCandidate.date,
+        start: baseCandidate.start,
+        end: baseCandidate.end,
+        ownerId: baseCandidate.ownerId,
+        name: baseCandidate.name,
+      }));
+    } else {
+      candidates = createRecurringCandidates({ ...baseCandidate, seriesId }, repeatType, repeatCount);
+    }
 
-    const candidate = candidates[0];
-    const validation = validateReservation(candidate, objects.map((object) => object.name));
-    if (!validation.valid) return showMessage(document.querySelector('#form-message-page'), validation.error, true);
     const combinedReservations = [...reservations];
+    const candidateIds = new Set(candidates.map((item) => item.id));
     let conflict = null;
     for (const candidateItem of candidates) {
       const validationItem = validateReservation(candidateItem, objects.map((object) => object.name));
       if (!validationItem.valid) return showMessage(document.querySelector('#form-message-page'), validationItem.error, true);
-      conflict = findConflict(candidateItem, combinedReservations.filter((item) => item.id !== existing?.id));
+      conflict = findConflict(candidateItem, combinedReservations.filter((item) => !candidateIds.has(item.id)));
       if (conflict) break;
-      combinedReservations.push(candidateItem);
     }
-    if (conflict) return showMessage(document.querySelector('#form-message-page'), `Überschneidung mit ${conflict.start}–${conflict.end} auf ${conflict.resource}.`, true);
+    if (conflict) return showMessage(document.querySelector('#form-message-page'), `Überschneidung am ${conflict.date} von ${conflict.start} bis ${conflict.end} auf ${conflict.resource}.`, true);
 
     if (existing) {
-      reservations = reservations.map((item) => item.id === existing.id ? candidate : item);
-      if (currentUser.role === 'admin' && candidate.ownerId !== currentUser.id) {
-        addNotification(candidate.ownerId, `Deine Reservation wurde vom Admin angepasst: ${candidate.resource}, ${candidate.date}, ${candidate.start}–${candidate.end}.`);
+      const updates = new Map(candidates.map((item) => [item.id, item]));
+      reservations = reservations.map((item) => updates.get(item.id) ?? item);
+      for (const candidate of candidates) {
+        if (currentUser.role === 'admin' && candidate.ownerId && candidate.ownerId !== currentUser.id) {
+          addNotification(candidate.ownerId, `Deine Reservation wurde vom Admin angepasst: ${candidate.resource}, ${candidate.date}, ${candidate.start}–${candidate.end}.`);
+        }
       }
     } else {
       reservations.push(...candidates);
       if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('Reservation gespeichert', { body: `${candidates.length} Termin(e) für ${candidate.resource} wurden erstellt.` });
+        new Notification('Reservation gespeichert', { body: `${candidates.length} Termin(e) für ${baseCandidate.resource} wurden erstellt.` });
       }
     }
     saveReservations(reservations);
+    await flushServerStorage();
+    sessionStorage.setItem('reservationsplan.success-message', existing ? 'Reservation erfolgreich aktualisiert.' : `${candidates.length} Reservation(en) erfolgreich gespeichert.`);
     if ('BroadcastChannel' in window) new BroadcastChannel('reservationsplan-reservations').postMessage({ changed: true });
     go('overview.html');
   });
@@ -339,10 +486,33 @@ function setupObjects() {
   const users = loadUsers();
   function renderObjects() {
     container.replaceChildren();
-    for (const object of objects) {
+    const visibleObjects = objects.filter((object) => currentUser.role === 'admin' || object.ownerId === currentUser.id);
+    if (!visibleObjects.length) {
+      const empty = element('div', 'col-span-full rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-900');
+      empty.append(element('h2', 'text-lg font-semibold', 'Noch keine Ressourcen angelegt'), element('p', 'mt-2 text-sm text-slate-600 dark:text-slate-300', 'Lege eine Ressource mit Standort, Kapazität und Ausstattung an.'));
+      container.append(empty);
+      return;
+    }
+    for (const object of visibleObjects) {
       if (currentUser.role !== 'admin' && object.ownerId !== currentUser.id) continue;
-      const row = element('article', 'flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 py-4 last:border-0 dark:border-slate-800');
-      row.append(element('h3', 'text-sm font-semibold', object.name));
+      const row = element('article', 'flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900');
+      const info = element('div', 'flex min-w-0 items-start gap-4');
+      if (object.imageUrl) {
+        const image = element('img', 'h-20 w-28 rounded object-cover');
+        image.src = object.imageUrl;
+        image.alt = `Bild: ${object.name}`;
+        image.loading = 'lazy';
+        image.onerror = () => image.remove();
+        info.append(image);
+      }
+      const summary = element('div', 'min-w-0');
+      summary.append(element('h3', 'text-sm font-semibold', object.name));
+      const metadata = [object.category, object.location, object.capacity ? `Kapazität: ${object.capacity}` : ''].filter(Boolean).join(' · ');
+      if (metadata) summary.append(element('p', 'mt-1 text-sm text-slate-600 dark:text-slate-300', metadata));
+      if (object.description) summary.append(element('p', 'mt-1 text-sm text-slate-600 dark:text-slate-300', object.description));
+      if (object.amenities) summary.append(element('p', 'mt-1 text-xs text-slate-500 dark:text-slate-400', `Ausstattung: ${object.amenities}`));
+      info.append(summary);
+      row.append(info);
       const owner = users.find((user) => user.id === object.ownerId);
       row.append(element('p', 'text-sm text-slate-600 dark:text-slate-300', owner ? `Eigentümer: ${owner.displayName}` : 'Noch kein Eigentümer'));
       const actions = element('div', 'flex gap-2');
@@ -351,12 +521,13 @@ function setupObjects() {
       edit.addEventListener('click', () => go(`object.html?id=${encodeURIComponent(object.id)}`));
       const remove = element('button', 'secondary-button min-h-9 border-red-200 text-red-700', 'Löschen');
       remove.type = 'button';
-      remove.addEventListener('click', () => {
+      remove.addEventListener('click', async () => {
         if (!window.confirm(`Objekt "${object.name}" löschen?`)) return;
         objects = objects.filter((item) => item.id !== object.id);
         reservations = reservations.filter((item) => item.resource !== object.name);
         saveObjects(objects);
         saveReservations(reservations);
+        await flushServerStorage();
         renderObjects();
       });
       actions.append(edit, remove);
@@ -400,10 +571,16 @@ function setupObject() {
     document.querySelector('#object-page-label').textContent = 'Bestehendes Objekt';
     document.querySelector('#object-page-heading').textContent = 'Objekt bearbeiten';
     nameInput.value = existing.name;
+    document.querySelector('#object-description-page').value = existing.description ?? '';
+    document.querySelector('#object-category-page').value = existing.category ?? 'Raum';
+    document.querySelector('#object-location-page').value = existing.location ?? '';
+    document.querySelector('#object-capacity-page').value = existing.capacity ?? '';
+    document.querySelector('#object-image-page').value = existing.imageUrl ?? '';
+    document.querySelector('#object-amenities-page').value = existing.amenities ?? '';
     ownerSelect.value = existing.ownerId ?? '';
   }
 
-  document.querySelector('#object-form-page').addEventListener('submit', (event) => {
+  document.querySelector('#object-form-page').addEventListener('submit', async (event) => {
     event.preventEvent?.();
     event.preventDefault();
     const name = nameInput.value.trim();
@@ -413,6 +590,15 @@ function setupObject() {
     }
 
     const ownerId = currentUser.role === 'admin' ? ownerSelect.value || null : currentUser.id;
+    let imageUrl = document.querySelector('#object-image-page').value.trim();
+    const imageFile = document.querySelector('#object-image-file-page').files[0];
+    if (imageFile) {
+      try {
+        imageUrl = await uploadObjectImage(imageFile);
+      } catch (error) {
+        return showMessage(document.querySelector('#object-form-message'), error.message, true);
+      }
+    }
     if (existing) {
       const oldName = existing.name;
       objects = objects.map((object) => object.id === existing.id ? { ...object, name, ownerId } : object);
@@ -423,7 +609,18 @@ function setupObject() {
     } else {
       objects.push({ id: crypto.randomUUID(), name, ownerId });
     }
+    const details = {
+      description: document.querySelector('#object-description-page').value.trim(),
+      category: document.querySelector('#object-category-page').value,
+      location: document.querySelector('#object-location-page').value.trim(),
+      capacity: Number(document.querySelector('#object-capacity-page').value) || null,
+      imageUrl,
+      amenities: document.querySelector('#object-amenities-page').value.trim(),
+    };
+    objects = objects.map((object) => object.name === name ? { ...object, ...details } : object);
     saveObjects(objects);
+    await flushServerStorage();
+    sessionStorage.setItem('reservationsplan.success-message', existing ? 'Objekt erfolgreich aktualisiert.' : 'Objekt erfolgreich erstellt.');
     go('objects.html');
   });
 }
@@ -440,8 +637,9 @@ function setupUsers() {
     row.append(element('span', 'text-sm font-medium', user.displayName));
     const toggle = element('button', 'secondary-button min-h-9', user.isOwner ? 'Eigentümer entfernen' : 'Als Eigentümer setzen');
     toggle.type = 'button';
-    toggle.addEventListener('click', () => {
+    toggle.addEventListener('click', async () => {
       setUserOwner(user.id, !user.isOwner);
+      await flushServerStorage();
       setupUsers();
     });
     row.append(toggle);
@@ -452,12 +650,47 @@ function setupUsers() {
 function setupAdmin() {
   if (!requireLogin()) return;
   setupShell();
-  if (currentUser.role !== 'admin') go('overview.html');
+  if (currentUser.role !== 'admin') {
+    go('overview.html');
+    return;
+  }
   renderAdmin(document.querySelector('#admin-stats'), reservations, objects);
-  document.querySelector('#reset-button').addEventListener('click', () => {
+  const csvSection = document.querySelector('#reservation-csv-section');
+  csvSection.hidden = false;
+  const csvMessage = document.querySelector('#reservation-csv-message');
+  document.querySelector('#reservation-csv-export').addEventListener('click', () => {
+    const blob = new Blob([exportReservationsCsv(reservations)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `reservationen-${new Date().toLocaleDateString('sv-SE')}.csv`;
+    document.body.append(link);
+    link.click();
+    window.setTimeout(() => {
+      link.remove();
+      URL.revokeObjectURL(url);
+    }, 1000);
+    showMessage(csvMessage, `${reservations.length} Reservation(en) exportiert.`);
+  });
+  document.querySelector('#reservation-csv-import').addEventListener('click', async () => {
+    const fileInput = document.querySelector('#reservation-csv-file');
+    const file = fileInput.files[0];
+    if (!file) return showMessage(csvMessage, 'Bitte zuerst eine CSV-Datei auswählen.', true);
+    if (!window.confirm('Der CSV-Import ersetzt alle bestehenden Reservationen. Fortfahren?')) return;
+    try {
+      reservations = importReservationsCsv(await file.text());
+      await flushServerStorage();
+      renderAdmin(document.querySelector('#admin-stats'), reservations, objects);
+      showMessage(csvMessage, `${reservations.length} Reservation(en) geprüft und importiert.`);
+    } catch (error) {
+      showMessage(csvMessage, error.message, true);
+    }
+  });
+  document.querySelector('#reset-button').addEventListener('click', async () => {
     if (!window.confirm('Alle Reservationen löschen?')) return;
     reservations = [];
     saveReservations(reservations);
+    await flushServerStorage();
     renderAdmin(document.querySelector('#admin-stats'), reservations, objects);
   });
 }
