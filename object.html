@@ -16,6 +16,7 @@
         <div class="grid gap-3 sm:grid-cols-2"><div><label for="object-capacity-page" class="mb-1 block text-sm font-medium">Kapazität / Anzahl</label><input id="object-capacity-page" type="number" min="1" max="999" class="field-control" placeholder="Optional"></div><div><label for="object-image-file-page" class="mb-1 block text-sm font-medium">Bilddatei auswählen</label><input id="object-image-file-page" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="field-control"><p class="mt-1 text-xs text-slate-500">JPG, PNG oder WebP bis 8 MB; GIF bis 500 KB. Das Bild wird verkleinert im Browser gespeichert.</p><input id="object-image-page" type="text" maxlength="500" class="field-control mt-2" placeholder="Oder bestehende Bild-URL verwenden"></div></div>
         <div><label for="object-amenities-page" class="mb-1 block text-sm font-medium">Ausstattung</label><input id="object-amenities-page" maxlength="300" class="field-control" placeholder="z. B. Beamer, Whiteboard, HDMI"></div>
         <div><label for="object-owner-page" class="mb-1 block text-sm font-medium">Eigentümer</label><select id="object-owner-page" class="field-control"></select></div>
+        <img id="object-image-preview" class="hidden max-h-64 w-full rounded-lg bg-slate-100 object-contain dark:bg-slate-800" alt="Vorschau des Objektbilds">
         <p id="object-form-message" class="min-h-6 text-sm" role="status"></p>
         <button type="submit" class="primary-button w-full">Objekt speichern</button>
       </form>

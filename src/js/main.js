@@ -498,14 +498,13 @@ function setupObjects() {
     for (const object of visibleObjects) {
       if (currentUser.role !== 'admin' && object.ownerId !== currentUser.id) continue;
       const row = element('article', 'flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900');
-      const info = element('div', 'flex min-w-0 items-start gap-4');
       if (object.imageUrl) {
-        const image = element('img', 'h-20 w-28 rounded object-cover');
+        const image = element('img', 'h-44 w-full rounded-lg bg-slate-100 object-cover dark:bg-slate-800');
         image.src = object.imageUrl;
         image.alt = `Bild: ${object.name}`;
         image.loading = 'lazy';
         image.onerror = () => image.remove();
-        info.append(image);
+        row.append(image);
       }
       const summary = element('div', 'min-w-0');
       summary.append(element('h3', 'text-sm font-semibold', object.name));
@@ -513,8 +512,7 @@ function setupObjects() {
       if (metadata) summary.append(element('p', 'mt-1 text-sm text-slate-600 dark:text-slate-300', metadata));
       if (object.description) summary.append(element('p', 'mt-1 text-sm text-slate-600 dark:text-slate-300', object.description));
       if (object.amenities) summary.append(element('p', 'mt-1 text-xs text-slate-500 dark:text-slate-400', `Ausstattung: ${object.amenities}`));
-      info.append(summary);
-      row.append(info);
+      row.append(summary);
       const owner = users.find((user) => user.id === object.ownerId);
       row.append(element('p', 'text-sm text-slate-600 dark:text-slate-300', owner ? `Eigentümer: ${owner.displayName}` : 'Noch kein Eigentümer'));
       const actions = element('div', 'flex gap-2');
@@ -556,18 +554,23 @@ function setupObject() {
   const ownerSelect = document.querySelector('#object-owner-page');
   ownerSelect.replaceChildren();
 
-  const noOwner = document.createElement('option');
-  noOwner.value = '';
-  noOwner.textContent = 'Kein Eigentümer';
-  ownerSelect.append(noOwner);
-
   if (currentUser.role === 'admin') {
-    for (const user of loadUsers().filter((item) => item.isOwner)) {
+    const ownerOptions = loadUsers().filter((item) => item.isOwner || item.id === currentUser.id || item.id === existing?.ownerId);
+    const noOwner = document.createElement('option');
+    noOwner.value = '';
+    noOwner.textContent = 'Kein Eigentümer';
+    ownerSelect.append(noOwner);
+    for (const user of ownerOptions) {
       const option = document.createElement('option');
       option.value = user.id;
-      option.textContent = user.displayName;
+      option.textContent = user.id === currentUser.id ? `${user.displayName} (du)` : user.displayName;
       ownerSelect.append(option);
     }
+  } else {
+    const selfOption = new Option(`${currentUser.displayName} (du)`, currentUser.id);
+    ownerSelect.append(selfOption);
+    ownerSelect.disabled = true;
+    ownerSelect.value = currentUser.id;
   }
 
   if (existing) {
@@ -581,7 +584,30 @@ function setupObject() {
     document.querySelector('#object-image-page').value = existing.imageUrl ?? '';
     document.querySelector('#object-amenities-page').value = existing.amenities ?? '';
     ownerSelect.value = existing.ownerId ?? '';
+  } else if (currentUser.role === 'admin') {
+    ownerSelect.value = currentUser.id;
   }
+
+  const imagePreview = document.querySelector('#object-image-preview');
+  const imageFileInput = document.querySelector('#object-image-file-page');
+  const imageUrlInput = document.querySelector('#object-image-page');
+  let previewObjectUrl = null;
+  const showImagePreview = (source) => {
+    imagePreview.hidden = !source;
+    imagePreview.classList.toggle('hidden', !source);
+    if (source) imagePreview.src = source;
+    else imagePreview.removeAttribute('src');
+  };
+  imagePreview.onerror = () => { imagePreview.hidden = true; imagePreview.classList.add('hidden'); };
+  imageFileInput.addEventListener('change', () => {
+    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = imageFileInput.files[0] ? URL.createObjectURL(imageFileInput.files[0]) : null;
+    showImagePreview(previewObjectUrl || imageUrlInput.value.trim());
+  });
+  imageUrlInput.addEventListener('input', () => {
+    if (!imageFileInput.files[0]) showImagePreview(imageUrlInput.value.trim());
+  });
+  showImagePreview(existing?.imageUrl ?? imageUrlInput.value.trim());
 
   document.querySelector('#object-form-page').addEventListener('submit', async (event) => {
     event.preventEvent?.();
