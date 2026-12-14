@@ -252,8 +252,10 @@ export function markNotificationsRead(userId, storage = globalThis.localStorage)
   persistServerState(storage);
 }
 
-export function exportReservations(reservations) {
-  return JSON.stringify({ version: 1, reservations }, null, 2);
+export function exportReservations(reservations, objects = null, users = null) {
+  if (!objects || !users) return JSON.stringify({ version: 1, reservations }, null, 2);
+  const publicUsers = users.map(({ passwordHash, ...user }) => user);
+  return JSON.stringify({ version: 2, reservations, objects, users: publicUsers }, null, 2);
 }
 
 const CSV_COLUMNS = ['id', 'seriesId', 'resource', 'date', 'start', 'end', 'ownerId', 'name'];
@@ -362,12 +364,68 @@ export function importReservations(jsonText, storage = globalThis.localStorage) 
     throw new Error('Die Datei enthält kein gültiges JSON.');
   }
 
-  const reservations = validateImportData(parsed, storage);
-  saveReservations(reservations, storage);
-  return reservations;
+  if (parsed?.version === 1) {
+    const reservations = validateImportData(parsed, storage);
+    saveReservations(reservations, storage);
+    return reservations;
+  }
+  if (parsed?.version !== 2 || !Array.isArray(parsed.reservations) || !Array.isArray(parsed.objects) || !Array.isArray(parsed.users)) {
+    throw new Error('Das Datenformat wird nicht unterstützt.');
+  }
+
+  const existingUsers = loadUsers(storage);
+  const importedUsers = [];
+  const userIds = new Map();
+  const seenUsernames = new Set();
+  const seenUserIds = new Set();
+  for (const importedUser of parsed.users) {
+    if (!importedUser || typeof importedUser.id !== 'string' || !importedUser.id.trim()
+      || typeof importedUser.username !== 'string' || !importedUser.username.trim()
+      || typeof importedUser.displayName !== 'string' || !importedUser.displayName.trim()
+      || !['admin', 'user'].includes(importedUser.role) || typeof importedUser.isOwner !== 'boolean'
+      || seenUserIds.has(importedUser.id) || seenUsernames.has(importedUser.username.toLowerCase())) {
+      throw new Error('Der Import enthält ein ungültiges oder doppeltes Benutzerkonto.');
+    }
+    const existingUser = existingUsers.find((user) => user.id === importedUser.id || user.username === importedUser.username.toLowerCase());
+    if (!existingUser?.passwordHash) {
+      throw new Error(`Für das Konto «${importedUser.username}» gibt es lokal kein Kennwort. Erstelle das Konto zuerst oder entferne es aus der Importdatei.`);
+    }
+    userIds.set(importedUser.id, existingUser.id);
+    importedUsers.push({ ...importedUser, id: existingUser.id, username: importedUser.username.toLowerCase(), passwordHash: existingUser.passwordHash });
+    seenUserIds.add(importedUser.id);
+    seenUsernames.add(importedUser.username.toLowerCase());
+  }
+  if (!importedUsers.some((user) => user.role === 'admin')) {
+    throw new Error('Der Import muss mindestens ein Administratorkonto enthalten.');
+  }
+
+  const objectIds = new Set();
+  const objectNames = new Set();
+  const importedObjects = parsed.objects.map((object) => {
+    if (!object || typeof object.id !== 'string' || !object.id.trim() || typeof object.name !== 'string' || !object.name.trim()
+      || objectIds.has(object.id) || objectNames.has(object.name.trim().toLowerCase())) {
+      throw new Error('Der Import enthält ein ungültiges oder doppeltes Objekt.');
+    }
+    if (object.ownerId && !userIds.has(object.ownerId)) throw new Error(`Für das Objekt «${object.name}» fehlt das zugeordnete Benutzerkonto.`);
+    objectIds.add(object.id);
+    objectNames.add(object.name.trim().toLowerCase());
+    return { ...object, name: object.name.trim(), ownerId: object.ownerId ? userIds.get(object.ownerId) : null };
+  });
+  const importedReservations = parsed.reservations.map((reservation) => {
+    if (reservation?.ownerId && !userIds.has(reservation.ownerId)) {
+      throw new Error('Der Import enthält eine Reservation mit einem unbekannten Benutzerkonto.');
+    }
+    return { ...reservation, ownerId: reservation?.ownerId ? userIds.get(reservation.ownerId) : null };
+  });
+  const validReservations = validateImportData({ version: 1, reservations: importedReservations }, storage, importedObjects.map((object) => object.name));
+
+  saveObjects(importedObjects, storage);
+  saveUsers(importedUsers, storage);
+  saveReservations(validReservations, storage);
+  return validReservations;
 }
 
-function validateImportData(data, storage = globalThis.localStorage) {
+function validateImportData(data, storage = globalThis.localStorage, allowedResources = loadObjects(storage).map((object) => object.name)) {
   if (!data || data.version !== 1 || !Array.isArray(data.reservations)) {
     throw new Error('Das Dateiformat wird nicht unterstützt.');
   }
@@ -377,7 +435,6 @@ function validateImportData(data, storage = globalThis.localStorage) {
     if (!reservation || typeof reservation !== 'object' || Array.isArray(reservation)) {
       throw new Error('Die Datei enthält eine ungültige Reservation.');
     }
-    const allowedResources = loadObjects(requireStorage(storage)).map((object) => object.name);
     const result = validateReservation(reservation, allowedResources);
     if (!result.valid || typeof reservation.id !== 'string' || !reservation.id.trim() || ids.has(reservation.id)) {
       throw new Error('Die Datei enthält eine ungültige oder doppelte Reservation.');

@@ -2,11 +2,13 @@ import { createRecurringCandidates, findConflict, validateReservation } from './
 import {
   addNotification,
   ensureAdminUser,
+  exportReservations,
   exportReservationsCsv,
   flushServerStorage,
   getCurrentUser,
   initializeServerStorage,
   importReservationsCsv,
+  importReservations,
   loadNotifications,
   loadObjects,
   loadReservations,
@@ -657,6 +659,36 @@ function setupAdmin() {
   renderAdmin(document.querySelector('#admin-stats'), reservations, objects);
   const csvSection = document.querySelector('#reservation-csv-section');
   csvSection.hidden = false;
+  const jsonSection = document.querySelector('#reservation-json-section');
+  jsonSection.hidden = false;
+  const jsonMessage = document.querySelector('#data-json-message');
+  document.querySelector('#data-json-export').addEventListener('click', () => {
+    const backup = exportReservations(reservations, objects, loadUsers());
+    const blob = new Blob([backup], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `reservationsplan-daten-${new Date().toLocaleDateString('sv-SE')}.json`;
+    document.body.append(link);
+    link.click();
+    window.setTimeout(() => { link.remove(); URL.revokeObjectURL(url); }, 1000);
+    showMessage(jsonMessage, `${reservations.length} Reservation(en), ${objects.length} Objekt(e) und ${loadUsers().length} Benutzerkonto/-konten exportiert. Passwörter wurden ausgelassen.`);
+  });
+  document.querySelector('#data-json-import').addEventListener('click', async () => {
+    const file = document.querySelector('#data-json-file').files[0];
+    if (!file) return showMessage(jsonMessage, 'Bitte zuerst eine JSON-Sicherungsdatei auswählen.', true);
+    if (!window.confirm('Der Import ersetzt die gespeicherten Reservationen, Objekte und Benutzerangaben. Fortfahren?')) return;
+    try {
+      reservations = importReservations(await file.text());
+      await flushServerStorage();
+      objects = loadObjects();
+      currentUser = getCurrentUser();
+      renderAdmin(document.querySelector('#admin-stats'), reservations, objects);
+      showMessage(jsonMessage, `${reservations.length} Reservation(en), ${objects.length} Objekt(e) und ${loadUsers().length} Benutzerkonto/-konten importiert. Lokal gespeicherte Kennwörter bestehender Konten blieben erhalten.`);
+    } catch (error) {
+      showMessage(jsonMessage, error.message, true);
+    }
+  });
   const csvMessage = document.querySelector('#reservation-csv-message');
   document.querySelector('#reservation-csv-export').addEventListener('click', () => {
     const blob = new Blob([exportReservationsCsv(reservations)], { type: 'text/csv;charset=utf-8' });
