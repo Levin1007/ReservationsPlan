@@ -1,70 +1,54 @@
-# Reservationsplan 0.1
+# Reservationsplan 0.2
 
-Lokale Buchungsanwendung für Räume und Geräte einer Berufsfachschule.
+Lokale Browser-Anwendung zur Reservation von Räumen und Geräten an der Berufsfachschule Oberwallis. Die Daten werden im `localStorage` des verwendeten Browsers gespeichert.
 
 ## Schnellstart
 
-Voraussetzung: Python 3.10 oder neuer, Node.js und npm.
+Voraussetzungen: Node.js, npm und ein aktueller Browser.
 
 ```powershell
 npm install
 npm run build:css
-npm start
+npm test
+npx serve .
 ```
 
-Die Anwendung ist unter `http://127.0.0.1:8000` erreichbar. Nicht `index.html` direkt öffnen: Datenbank und Bild-Uploads benötigen den Server.
+Anschliessend die von `serve` angezeigte lokale Adresse öffnen. Tailwind CSS wird lokal gebaut; die Anwendung verwendet weder CDN noch zusätzliche Frontend-Frameworks.
 
-## Datenspeicherung
+## Funktionen
 
-- Datensätze werden in `instance/reservationsplan.sqlite3` gespeichert.
-- Objektbilder liegen als Dateien in `instance/uploads/`. JPG, PNG, WebP und GIF bis 8 MB sind erlaubt.
-- Beim ersten Start importiert die App vorhandene Browserdaten dieses Browser-Ursprungs. Danach lädt sie die Daten vom Server.
-- Für Backups die Datenbankdatei und den Upload-Ordner gemeinsam sichern.
-- Standardmäßig ist der Server nur unter `127.0.0.1` erreichbar. Für gemeinsam genutzte Installationen braucht es eine abgesicherte Serverbereitstellung; diese lokale API ist nicht für das offene Internet gedacht.
+- Ressourcen nach Begriff, Standort, Datum, Zeit, Kategorie und Kapazität suchen
+- Verfügbarkeit prüfen und Reservationen mit Konfliktprüfung erstellen oder bearbeiten
+- Einzeltermine und Serien verwalten, einschliesslich Serienstorno mit Rollenprüfung
+- Monats- und Wochenkalender sowie Auslastung einsehen
+- Räume und Geräte mit Beschreibung, Standort, Kapazität und Ausstattung verwalten
+- JSON-Sicherung von Reservationen, Objekten und Benutzern exportieren und importieren
+- CSV-Export und -Import von Reservationen
+- Konten mit Benutzer-, Eigentümer- und Administratorrolle verwalten
+- Kennwörter mit PBKDF2 und zufälligem Salt speichern
+
+## Daten sichern und importieren
+
+Administratoren finden JSON-Export und -Import auf der Auslastungsseite. Der Export enthält keine Kennwort-Prüfsummen. Beim Import müssen die exportierten Benutzerkonten bereits lokal vorhanden sein; die zugehörigen lokalen Kennwörter bleiben erhalten. Der Import prüft Format, Ressourcen und Reservationen auf Überschneidungen, bevor Daten ersetzt werden.
 
 ## Anmeldung
 
-Beim ersten Start wird das lokale Administrator-Konto angelegt:
+Beim ersten Start wird ein Administrator-Konto erstellt:
 
-- Benutzername: `admin`
-- Passwort: `Admin123!`
+| Benutzername | Kennwort | Rolle |
+|---|---|---|
+| `admin` | `Admin123!` | Administrator |
 
-Neue Konten erhalten die Rolle `user`. Nur der Administrator kann einem Konto die Eigentümerrolle zuweisen.
-
-Hinweis: Diese Anmeldung ist nur für die lokale Demo bestimmt und bietet keine produktionsreife Sicherheit.
-
-## Seiten
-
-- [index.html](index.html): Anmeldung und Registrierung
-- [overview.html](overview.html): Ressourcenübersicht, Monats- und Wochenkalender
-- [reservation.html](reservation.html): Reservation erstellen oder bearbeiten
-- [objects.html](objects.html): Objektübersicht
-- [object.html](object.html): Objekt erstellen oder bearbeiten
-- [users.html](users.html): Benutzerrollen und Eigentümerrechte
-- [admin.html](admin.html): Auslastung je Objekt
-
-## Implementierte Funktionen
-
-- Monats- und Wochenkalender mit Tagesdetails
-- Konfliktprüfung bei gleichen Ressourcen und Zeitfenstern
-- Wöchentliche und monatliche Wiederholungen bis 52 Termine
-- Serien einzeln oder als Ganzes bearbeiten und stornieren
-- Reservationen über Mitternacht mit korrekter Tagesaufteilung
-- Objekt-, Eigentümer- und Administratorrechte
-- Lokale Browser-Mitteilungen
-- Synchronisierung zwischen offenen Tabs desselben Browserprofils
-- CSV-Export aller Reservationsfelder
-- Admin-CSV-Import mit vollständiger Prüfung vor dem Speichern
+Das Kennwort nach der ersten Anmeldung ändern beziehungsweise nicht für echte persönliche Konten wiederverwenden.
 
 ## Dokumentation
 
-Die ausführliche Dokumentation mit Installation, Datenmodell, Rollen, Abläufen, Tests, Screenshots und Grenzen steht in [docs/DOKUMENTATION.md](docs/DOKUMENTATION.md).
+Die vollständige Beschreibung von Bedienung, Datenmodell, Rollen, Tests, Screenshots und Grenzen steht in [docs/DOKUMENTATION.md](docs/DOKUMENTATION.md).
 
-## Daten und bekannte Grenzen
+## Bekannte Grenzen
 
-- Daten werden in `localStorage` gespeichert.
-- Anmeldung und Rollen schützen keine Daten gegen direkte Manipulation im Browser.
-- Keine geräteübergreifende Synchronisierung.
-- Keine E-Mail-Benachrichtigungen oder servergesicherten Sitzungen.
-- CSV-Import ersetzt alle gespeicherten Reservationen und ist nur für Admins verfügbar.
-- Kein Server, keine Datenbank und kein externes CDN.
+- Daten gelten nur im lokalen Browserprofil und werden nicht automatisch auf andere Geräte übertragen.
+- Konten und Rollen in `localStorage` bieten keine serverseitige Sicherheit; Browserwerkzeuge und JavaScript können lokale Daten verändern.
+- Es gibt keine automatischen E-Mail-Erinnerungen und keine geräteübergreifende Konfliktsperre.
+- Ein Browserprofil kann gelöscht oder beschädigt werden; regelmässige JSON-Sicherungen sind nötig.
+- Kennwort-Hashes schützen die lokale Anmeldung, verschlüsseln aber weder `localStorage` noch die restlichen Daten.

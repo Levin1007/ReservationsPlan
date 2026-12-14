@@ -1,31 +1,19 @@
-# Dokumentation: Reservationsplan 0.1
+# Dokumentation: Reservationsplan 0.2
 
-## 1. Übersicht
+## 1. Projektüberblick
 
-Der Reservationsplan verwaltet die zeitliche Nutzung von Räumen und Geräten an einer Berufsfachschule. Die Anwendung ist als lokaler Browser-Prototyp umgesetzt und benötigt für die Nutzung kein Backend.
+Der Reservationsplan ist eine lokale Browser-Anwendung für die Reservation von Räumen und Geräten an der Berufsfachschule Oberwallis. Die Anwendung besteht aus statischen HTML-Seiten, JavaScript-ES-Modulen und lokal erzeugtem Tailwind-CSS. Die Daten liegen im `localStorage` des verwendeten Browserprofils.
 
-Die wichtigsten Funktionen sind:
+Die Anwendung bietet Ressourcen-Suche, Verfügbarkeitsprüfung, Einzel- und Serienreservationen, Kalender, Objektverwaltung, Rollen, JSON-Sicherung, CSV-Austausch und lokale Browser-Mitteilungen.
 
-- Anmeldung und Registrierung
-- Reservationen erstellen, bearbeiten und stornieren
-- Wöchentliche und monatliche Wiederholungen
-- Monats- und Wochenkalender
-- Objekt- und Eigentümerverwaltung
-- Auslastungsübersicht für den Administrator
-- Lokale Browser-Meldungen und Synchronisierung zwischen offenen Tabs
-
-Die Daten bleiben im Browserprofil. Sie werden nicht automatisch auf andere Geräte oder Browser übertragen.
-
-## 2. Start und Installation
+## 2. Installation und Start
 
 ### Voraussetzungen
 
-- Node.js
-- npm
-- Ein aktueller Browser mit Unterstützung für ES-Module
-- JavaScript im Browser aktiviert
+- Node.js und npm
+- aktueller Browser mit JavaScript- und ES-Modul-Unterstützung
 
-### Installation und Build
+### Befehle
 
 Im Projektordner ausführen:
 
@@ -33,328 +21,173 @@ Im Projektordner ausführen:
 npm install
 npm run build:css
 npm test
-```
-
-`npm run build:css` erzeugt [dist/styles.css](../dist/styles.css) aus [src/css/input.css](../src/css/input.css). Die HTML-Seiten verwenden dieses Stylesheet.
-
-Zum Starten kann `index.html` direkt im Browser geöffnet oder über einen lokalen statischen Server ausgeliefert werden:
-
-```powershell
 npx serve .
 ```
 
-Ein lokaler Server ist für die Entwicklung empfohlen, da ES-Module je nach Browser beim direkten Öffnen per `file://` eingeschränkt sein können.
+Die von `serve` angezeigte lokale Adresse im Browser öffnen. `npm run build:css` erzeugt [dist/styles.css](../dist/styles.css) aus [src/css/input.css](../src/css/input.css). Es werden weder CDN noch Frontend-Frameworks verwendet.
 
-Beim ersten Start werden die Standardobjekte und das Administrator-Konto angelegt:
+Beim ersten Start werden Standardobjekte und das Administratorkonto angelegt:
 
-| Benutzername | Passwort | Rolle |
+| Benutzername | Kennwort | Rolle |
 |---|---|---|
 | `admin` | `Admin123!` | Administrator |
 
-Das Standardpasswort ist nur für die lokale Demo bestimmt.
+Das Kennwort ist für die lokale Demo bestimmt und soll nach der ersten Anmeldung geändert werden.
 
 ## 3. Projektstruktur
 
-```text
-index.html          Anmeldung und Registrierung
-overview.html       Übersicht, Kalender und Reservationen
-reservation.html    Reservation erstellen oder bearbeiten
-objects.html        Objektübersicht
-object.html         Objekt erstellen oder bearbeiten
-users.html          Benutzer- und Eigentümerverwaltung
-admin.html          Auslastungsstatistik
-
-src/js/conflict.js  Eingabe- und Konfliktprüfung
-src/js/storage.js   LocalStorage, Konten und Datenoperationen
-src/js/ui.js        Monats-, Wochen- und Detaildarstellung
-src/js/main.js      Seitendialoge und Ereignissteuerung
-src/css/input.css   Tailwind-Einstieg und Komponenten
-
-tests/conflict.test.js
- docs/DOKUMENTATION.md
- docs/images/
-```
+| Datei | Aufgabe |
+|---|---|
+| `index.html` | Anmeldung und Registrierung |
+| `overview.html` | Ressourcen-Suche, Verfügbarkeit, Kalender und Reservationen |
+| `reservation.html` | Reservation erstellen oder bearbeiten |
+| `objects.html`, `object.html` | Ressourcen anzeigen und verwalten |
+| `users.html` | Eigentümerrollen verwalten |
+| `admin.html` | Auslastung und Datenimport/-export |
+| `src/js/conflict.js` | Validierung, Rechte, Wiederholungen und Überschneidungen |
+| `src/js/storage.js` | LocalStorage, Konten, JSON- und CSV-Datenoperationen |
+| `src/js/ui.js` | Kalender- und Listenansichten |
+| `src/js/main.js` | Seitenaufbau und Ereignissteuerung |
+| `tests/conflict.test.js` | Automatisierte Tests mit dem Node.js-Test-Runner |
 
 ## 4. Anwendung bedienen
 
-### Anmeldung und Registrierung
+### Ressourcen suchen
 
-Über [index.html](../index.html) meldet sich ein Benutzer an oder registriert ein neues Konto. Neue Konten erhalten stets die Rolle `user` und werden nicht beim Registrieren zu Eigentümern.
+Auf der Übersichtsseite lassen sich Ressourcen nach Suchbegriff oder Standort, Datum, Uhrzeit, Kategorie und Personen- beziehungsweise Stückzahl filtern. Die Karten zeigen Beschreibung, Standort, Kapazität und Ausstattung. Für das gewählte Zeitfenster wird ein Konflikt mit bestehenden Reservationen angezeigt. Die Suche ist eine Vorschau; beim Speichern prüft die Anwendung nochmals alle Termine.
 
-### Übersicht
+### Reservation erstellen und bearbeiten
 
-Die [Übersichtsseite](../overview.html) enthält:
+Eine Reservation besteht aus Ressource, Datum, Start- und Endzeit. Zweck, Personen- oder Stückzahl und zusätzliche Hinweise sind optional. Eine Endzeit vor der Startzeit bezeichnet eine Reservation bis zum Folgetag. Bei neuen Reservationen können wöchentliche oder monatliche Wiederholungen mit bis zu 52 Terminen festgelegt werden.
 
-- die Belegungsliste für den aktuellen Tag
-- einen Monats- oder Wochenkalender
-- einen Objektfilter
-- die detaillierte Buchungsliste eines ausgewählten Tages
-- Bearbeiten- und Stornieraktionen abhängig von den Rechten
+Bei einer Serienreservation kann ein einzelner Termin oder die ganze Serie bearbeitet werden. Für Storno einzelner Termine und ganzer Serien erscheint eine Bestätigung. Eine Serie wird nur vollständig storniert, wenn die angemeldete Person alle betroffenen Reservationen verwalten darf.
 
-### Reservation erfassen
+### Objekte verwalten
 
-Die [Reservationsseite](../reservation.html) erfordert:
+Administratoren und Eigentümer können Ressourcen mit Name, Kategorie, Beschreibung, Standort, Kapazität, Bildangabe und Ausstattung erfassen. Administratoren können Eigentümer zuordnen. Beim Löschen zeigt die Bestätigung, wie viele verknüpfte Reservationen ebenfalls entfernt werden.
 
-- ein Objekt
-- ein Datum
-- eine Startzeit
-- eine Endzeit
+### Daten exportieren und importieren
 
-Für eine neue Reservation können zusätzlich Wiederholungen gewählt werden:
+Administratoren können auf der Auslastungsseite eine JSON-Sicherung mit Reservationen, Objekten und Benutzerdaten herunterladen. Passwort-Prüfsummen und Sitzungsschlüssel werden nie exportiert.
 
-- wöchentlich
-- monatlich
-- Anzahl bis maximal 52 Terminen
+Beim Import werden Format, Benutzerkonten, Objekte, Ressourcenbezüge und Überschneidungen zuerst geprüft. Erst nach erfolgreicher Prüfung werden die drei Datenbestände ersetzt. Bestehende lokale Kennwörter werden anhand der Konto-ID oder des Benutzernamens übernommen. Importierte Konten ohne passendes lokales Konto werden abgelehnt; so werden keine Konten ohne Kennwort angelegt. Der JSON-Import ändert keine Sitzung.
 
-Beim monatlichen Wiederholen wird der ursprüngliche Kalendertag möglichst beibehalten. Für den 31. entstehen dadurch zum Beispiel `31.01.`, `28.02.`, `31.03.`.
-
-Bei einer Serienreservation kann beim Bearbeiten gewählt werden, ob nur der ausgewählte Termin oder die ganze Serie geändert wird. Beim Stornieren gibt es ebenfalls Einzel- und Serienaktionen.
-
-Eine Endzeit vor der Startzeit bezeichnet eine Reservation bis zum Folgetag. Sie wird in Kalender und Auslastung auf beide Kalendertage aufgeteilt.
-
-### Objektverwaltung
-
-Administratoren und Eigentümer können Objekte verwalten. Ein Objekt besteht aus einem Namen und optional einer Eigentümer-ID.
-
-Ein Eigentümer darf in der lokalen Rechteprüfung nur Objekte verwalten und Reservationen fremder Nutzer auf seinen Objekten bearbeiten oder stornieren. Die Zuordnung erfolgt über `ownerId`.
-
-### Benutzerverwaltung
-
-In [users.html](../users.html) kann der Administrator einem Benutzer die Eigentümerrolle zuweisen oder entziehen. Das Ändern von Administratorrollen wird durch die Benutzeroberfläche nicht angeboten.
-
-### Auslastung
-
-In [admin.html](../admin.html) werden Reservationenanzahl und gebuchte Stunden je Objekt angezeigt. Die Werte werden aus den gespeicherten Reservationen berechnet.
+Der bestehende CSV-Austausch betrifft nur Reservationen. Ein CSV-Import ersetzt die gespeicherten Reservationen und wird nur bei vollständig gültigen Daten übernommen.
 
 ## 5. Rollen und Rechte
 
 | Funktion | Benutzer | Eigentümer | Administrator |
 |---|:---:|:---:|:---:|
-| Übersicht und Kalender öffnen | Ja | Ja | Ja |
-| Eigene Reservation erstellen | Ja | Ja | Ja |
-| Eigene Reservation bearbeiten/stornieren | Ja | Ja | Ja |
-| Fremde Reservation auf eigenen Objekten verwalten | Nein | Ja | Ja |
+| Ressourcen und Kalender ansehen | Ja | Ja | Ja |
+| Eigene Reservation erstellen, bearbeiten und stornieren | Ja | Ja | Ja |
+| Reservationen auf eigenen Objekten verwalten | Nein | Ja | Ja |
 | Beliebige fremde Reservation verwalten | Nein | Nein | Ja |
 | Objekt erstellen | Nein | Ja | Ja |
-| Zugeordnetes Objekt bearbeiten/löschen | Nein | Ja | Ja |
-| Beliebiges Objekt verwalten | Nein | Nein | Ja |
+| Zugeordnetes Objekt bearbeiten oder löschen | Nein | Ja | Ja |
+| Beliebige Objekte verwalten | Nein | Nein | Ja |
 | Benutzer zu Eigentümern machen | Nein | Nein | Ja |
-| Auslastung aller Objekte sehen | Nein | Eigene Objekte | Ja |
+| JSON-Datensicherung importieren oder exportieren | Nein | Nein | Ja |
 
-Die Rechte werden im Browser anhand von `role`, `isOwner` und `ownerId` geprüft. Diese Prüfung ersetzt keine serverseitige Autorisierung.
+Die Rechteprüfung verwendet Rolle, Benutzer-ID und Eigentümerzuordnung. Sie schützt die Oberfläche vor normalen Fehlbedienungen, ist aber keine Sicherheitsgrenze gegen lokale Manipulation.
 
-## 6. Datenmodell
+## 6. Datenmodell und Kennwörter
 
-Alle Hauptdaten werden als JSON in `localStorage` gespeichert. Die verwendeten Schlüssel sind:
+Die Anwendung speichert Reservationen, Objekte, Benutzer und Mitteilungen als JSON-Werte in `localStorage`:
 
 | Schlüssel | Inhalt |
 |---|---|
-| `reservationsplan.users.v1` | Benutzer und Passwort-Prüfsummen |
-| `reservationsplan.session.v1` | Benutzer-ID der aktiven Sitzung |
-| `reservationsplan.objects.v1` | Objekte und Eigentümerzuordnung |
 | `reservationsplan.v1` | Reservationen |
-| `reservationsplan.notifications.v1` | Lokale Benachrichtigungen |
+| `reservationsplan.objects.v1` | Objekte und Eigentümerzuordnung |
+| `reservationsplan.users.v1` | Benutzerangaben und Kennwort-Prüfsummen |
+| `reservationsplan.session.v1` | ID der angemeldeten Person |
+| `reservationsplan.notifications.v1` | lokale Mitteilungen |
 
-### Reservation
+Kennwörter werden mit PBKDF2, SHA-256, zufälligem 16-Byte-Salt und 210'000 Iterationen abgeleitet. In den Benutzerdaten stehen Iterationszahl, Salt und abgeleiteter Wert. Gleiche Kennwörter erhalten unterschiedliche Salts.
 
-```json
-{
-  "id": "uuid",
-  "seriesId": null,
-  "resource": "Beamer",
-  "date": "2026-12-07",
-  "start": "10:00",
-  "end": "12:00",
-  "ownerId": "benutzer-id",
-  "name": "Anzeigename"
-}
-```
+Beim Start wird das alte Standard-Administratorkennwort erkannt und auf PBKDF2 umgestellt. Bestehende Benutzer mit dem alten Prüfsummenformat werden bei ihrer nächsten erfolgreichen Anmeldung migriert. Das Kennwort selbst wird dabei nicht gespeichert.
 
-Wiederkehrende Termine erhalten dieselbe `seriesId`, aber eigene IDs und Daten. Eine Bearbeitung betrifft derzeit nur den ausgewählten Termin.
+PBKDF2 schützt Kennwortwerte besser gegen Wörterbuchangriffe als die frühere einfache Prüfsumme. Da die Anwendung lokal läuft, können lokale Dateien, Sitzungen und Rollen weiterhin über Browserwerkzeuge verändert werden.
 
-### Benutzer
+## 7. Validierung und Wiederholungen
 
-```json
-{
-  "id": "uuid",
-  "username": "benutzer",
-  "displayName": "Fiktiver Benutzer",
-  "role": "user",
-  "isOwner": false,
-  "passwordHash": "lokale-pruefsumme"
-}
-```
+Vor dem Speichern und beim Import prüft die Anwendung Pflichtfelder, Datum, Uhrzeiten, Ressource und Überschneidungen. Zeitfenster, die direkt aneinander anschliessen, sind erlaubt. Bei Reservationen über Mitternacht wird das Zeitintervall auf beide betroffenen Tage verteilt.
 
-### Objekt
+Monatliche Wiederholungen behalten den ursprünglichen Kalendertag so weit wie möglich bei. Eine Serie ab dem 31. Januar 2024 fällt im Februar auf den 29. Februar, im März wieder auf den 31. und im April auf den 30.
 
-```json
-{
-  "id": "uuid",
-  "name": "Beamer",
-  "ownerId": null
-}
-```
+## 8. Kalender und Browser-Mitteilungen
 
-## 7. Validierung und Konfliktprüfung
+Der Kalender bietet Monats- und Wochenansicht sowie Tagesdetails. Buchungen werden farblich nach geschätzter Tagesauslastung dargestellt. Browser-Mitteilungen sind freiwillig und benötigen die Zustimmung der Person im Browser.
 
-Vor dem Speichern werden Formularwerte auf Vollständigkeit, gültiges Datum und Uhrzeit sowie die Endzeit geprüft:
+Änderungen können in weiteren offenen Tabs desselben Browserprofils angezeigt werden. Die Anwendung synchronisiert keine anderen Geräte oder Browserprofile.
 
-- alle Pflichtfelder müssen ausgefüllt sein
-- das Datum muss gültig und im Format `JJJJ-MM-TT` sein
-- Start und Ende müssen gültige 24-Stunden-Zeiten sein
-- die Endzeit muss nach der Startzeit liegen
-- das Objekt muss existieren
+## 9. Tests
 
-Eine Überschneidung liegt vor, wenn Ressource und Datum gleich sind und sich zwei Zeitfenster schneiden:
-
-```text
-Bestehend: 10:00–12:00
-Neu:       12:00–13:00  → gültig
-Neu:       11:30–12:30  → Konflikt
-```
-
-Beim Bearbeiten wird die bestehende Reservation selbst aus der Konfliktprüfung ausgeschlossen. Für wiederkehrende Reservationen werden alle Termine einzeln geprüft, bevor die Serie gespeichert wird.
-
-## 8. Ablauflogik
-
-```mermaid
-flowchart LR
-  A[Seite laden] --> B{Angemeldet?}
-  B -- Nein --> C[Anmeldung oder Registrierung]
-  C --> D[Sitzung in localStorage]
-  D --> E[Übersicht]
-  B -- Ja --> E
-  E --> F[Reservation erfassen oder bearbeiten]
-  F --> G[Feldprüfung]
-  G -- Ungültig --> H[Fehlermeldung]
-  G -- Gültig --> I[Konfliktprüfung der Termine]
-  I -- Überschneidung --> H
-  I -- Frei --> J[localStorage speichern]
-  J --> K[Tabs synchronisieren]
-  K --> E
-```
-
-## 9. Kalender und Synchronisierung
-
-### Kalenderansicht
-
-Die Monatsansicht zeigt jeden Tag als eine Zelle mit geschätzter Belegung:
-
-- grün: keine Reservation
-- gelb: weniger als acht gebuchte Stunden
-- rot: acht oder mehr gebuchte Stunden
-
-Die Wochenansicht zeigt den Montag bis Sonntag der ausgewählten Woche. Ein Klick auf einen Tag öffnet darunter die Reservationen des Datums.
-
-### Browser-Meldungen
-
-Die Anwendung kann über die Notification API eine Meldung nach dem Erstellen einer Reservation anzeigen. Die Berechtigung muss zuerst durch den Nutzer erteilt werden.
-
-### Synchronisierung in offenen Tabs
-
-Reservierungen werden beim Speichern über `BroadcastChannel` sowie bei passenden Browserereignissen über Storage-Events an andere offene Tabs desselben Browserprofils gemeldet. Das aktualisiert die Darstellung lokal.
-
-## 10. Bildübersicht
-
-### Anmeldung
-
-![Anmeldung](images/07-anmeldung.png)
-
-### Registrierung
-
-![Registrierung](images/08-registrierung.png)
-
-### Übersicht und Kalender
-
-![Übersichtsseite](images/01-uebersicht.png)
-
-### Objektverwaltung
-
-![Objektverwaltung](images/02-objekte.png)
-
-### Benutzerrollen
-
-![Benutzerrollen](images/03-benutzerrollen.png)
-
-### Auslastung
-
-![Auslastung](images/04-admin.png)
-
-### Reservation erfassen oder bearbeiten
-
-![Reservation](images/05-reservation.png)
-
-### Objekt erfassen oder bearbeiten
-
-![Objekt](images/06-objekt.png)
-
-## 11. Tests
-
-Der Test-Runner verwendet den eingebauten Node.js-Runner:
+Die Tests werden mit dem eingebauten Node.js-Test-Runner ausgeführt:
 
 ```powershell
 npm test
 ```
 
-Die Tests prüfen unter anderem:
+Der aktuelle Bestand umfasst **21 Tests**:
 
-- Überschneidungen und angrenzende Zeitfenster
-- Eingabevalidierung
-- wöchentliche und monatliche Wiederholungen
-- Mitternachtsreservationen und Tagessegmente
-- CSV-Export und atomarer CSV-Import
-- Speichern und Laden
-- JSON- und CSV-Import sowie Importabweisung
-- Anmeldung und Rollen
-- Eigentümer- und Objektzuordnung
+| Nr. | Prüfbereich |
+|---:|---|
+| 1 | Überschneidung derselben Ressource erkennen |
+| 2 | Direkt anschliessende Zeitfenster zulassen |
+| 3 | Reservationen über Mitternacht aufteilen |
+| 4 | Wöchentliche und monatliche Wiederholungen erzeugen |
+| 5 | Andere Ressource und anderes Datum ohne Konflikt zulassen |
+| 6 | Leere Felder, ungültige Daten und gleiche Zeiten ablehnen |
+| 7 | Gültige Reservation akzeptieren |
+| 8 | Speichern und erneutes Laden prüfen |
+| 9 | JSON-Format prüfen und gültige Reservationen importieren |
+| 10 | CSV-Werte mit Sonderzeichen exportieren und importieren |
+| 11 | Ungültigen CSV-Import ohne Datenänderung ablehnen |
+| 12 | Leeren Startzustand prüfen |
+| 13 | Benutzerregistrierung und Admin-Anmeldung prüfen |
+| 14 | Eigentümerkonto und Objektzuordnung speichern |
+| 15 | JSON-Import mit sich überschneidenden Reservationen ablehnen |
+| 16 | Rechte für Benutzer, Objekteigentümer und Administrator prüfen |
+| 17 | Monatliche Wiederholung ab dem 31. einschliesslich Februar im Schaltjahr prüfen |
+| 18 | Vollständigen JSON-Export ohne Kennwortwerte und Import mit lokalen Konten prüfen |
+| 19 | Einzeltermin- und Serien-Stornoauswahl prüfen |
+| 20 | PBKDF2-Salts sowie Anmeldung mit richtigem und falschem Kennwort prüfen |
+| 21 | Migration des alten Standard-Administratorkennworts prüfen |
 
-## 12. Datenschutz und Sicherheitsgrenzen
+## 10. Entscheidungen und Begründungen
 
-Die Anwendung speichert Konten und Reservationen unverschlüsselt in `localStorage`:
+| Entscheid | Begründung |
+|---|---|
+| `localStorage` als Datenspeicher | Die Probe-IPA soll ohne Server und ohne Installation einer Datenbank lokal vorführbar sein. Der Browser bietet für den Prototyp einen einfachen Speicherzugriff. |
+| Tailwind CSS lokal bauen | Der Build erzeugt eine kompakte CSS-Datei ohne CDN-Abhängigkeit. Das Projekt bleibt auch ohne externen Netzzugriff vorführbar. |
+| Rollen Benutzer, Eigentümer und Administrator | Die Rollen bilden die nötigen Zuständigkeiten der Schule ab: eigene Buchungen, verwaltete Ressourcen und zentrale Administration. |
+| PBKDF2 mit zufälligem Salt | Ein Salt verhindert gleiche gespeicherte Werte für gleiche Kennwörter; PBKDF2 macht massenhaftes Ausprobieren teurer als eine einfache Prüfsumme. |
 
-- Passwörter werden nicht sicher gehasht. `hashPassword()` erzeugt eine lokale, unsalzte Prüfsumme.
-- `localStorage` ist über Browserwerkzeuge und JavaScript lesbar.
-- Eine Anmeldung kann durch eine Person mit Zugriff auf den Browser umgangen oder manipuliert werden.
-- Es gibt keine serverseitige Sitzung, Autorisierung oder Konfliktverriegelung.
-- Daten sind nicht auf mehrere Geräte oder Browser übertragen.
-- Keine personenbezogenen Daten in der öffentlichen oder gemeinsamen Demo verwenden.
+## 11. Bekannte Grenzen
 
-Für den produktiven Schulbetrieb ist zwingend eine serverseitige Lösung mit einer Datenbank, sicheren Passworthashes, Login-Sitzungen und API-Autorisierung erforderlich.
+- `localStorage` ist an Browserprofil und Gerät gebunden; es gibt keine automatische geräteübergreifende Synchronisierung.
+- Lokale Konten und Rollen können von Personen mit Zugriff auf den Browser verändert werden. PBKDF2 macht die Anwendung nicht zu einem sicheren Mehrbenutzersystem.
+- JSON-Sicherungen müssen manuell erstellt und an einem geeigneten Ort aufbewahrt werden.
+- Benutzerkonten lassen sich nur importieren, wenn sie bereits lokal mit Kennwort vorhanden sind; Kennwörter sind bewusst nicht Teil einer Sicherung.
+- Es gibt keine E-Mail-Erinnerungen, serverseitige Autorisierung oder Sperre gegen gleichzeitige Änderungen in mehreren Browserprofilen.
+- Browser-Mitteilungen hängen von Browserunterstützung und erteilter Berechtigung ab.
 
-## 13. Bekannte Grenzen
+## 12. Vorhandene Bildschirmfotos
 
-- keine Benutzerkontenverwaltung ausser Eigentümerstatus
-- keine E-Mail-Benachrichtigungen
-- CSV-Import ist nur für Administratoren verfügbar und ersetzt alle Reservationen
-- keine geräteübergreifende Synchronisierung
-- keine Datenverschlüsselung
-- keine gleichzeitige Konfliktverriegelung zwischen mehreren Geräten
-- Datenverlust möglich bei Löschen des Browserprofils
-- keine automatische Sicherung
+Die vorhandenen Bildschirmfotos bleiben unverändert. Sie zeigen frühere Oberflächenstände und sollen vor einer Abgabe von Hand aktualisiert werden; es wurden keine neuen Bildschirmfotos erzeugt.
 
-## 14. Erweiterungsmöglichkeiten
+![Anmeldung](images/07-anmeldung.png)
 
-### Kurzfristig
+![Registrierung](images/08-registrierung.png)
 
-- Such- und Filterfunktionen
-- Pagination bei vielen Reservationen
-- Bestätigungsdialoge vor Löschaktionen
-- Export und Import über die Benutzeroberfläche
+![Übersicht](images/01-uebersicht.png)
 
-### Mittelfristig
+![Objektverwaltung](images/02-objekte.png)
 
-- Server-API und Datenbank
-- sichere Registrierung, Sessions und Passworthashes
-- geräteübergreifende Synchronisierung
-- E-Mail- oder Push-Benachrichtigungen
-- Freigabewarteschlangen und Genehmigungen
-- erweiterte Rollen- und Benutzerverwaltung
+![Benutzerrollen](images/03-benutzerrollen.png)
 
-### Langfristig
+![Auslastung](images/04-admin.png)
 
-- mehrere Standorte oder Abteilungen
-- Kalenderabgleich mit Microsoft 365 oder Google Calendar
-- QR-Codes für Geräte
-- Offline-Synchronisierung mit Konfliktlösung
-- Audit-Log für Änderungen
-- Schulauthentisierung über LDAP, Entra ID oder einen anderen Identitätsdienst
+![Reservation](images/05-reservation.png)
+
+![Objekt](images/06-objekt.png)
