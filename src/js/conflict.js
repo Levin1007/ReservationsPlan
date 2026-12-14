@@ -68,6 +68,20 @@ export function findConflict(candidate, reservations) {
   }) ?? null;
 }
 
+export function canManageReservation(reservation, user, objects = []) {
+  if (!reservation || !user) return false;
+  if (user.role === 'admin') return true;
+  if (reservation.ownerId === user.id) return true;
+  return Boolean(user.isOwner && objects.some((object) => object.name === reservation.resource && object.ownerId === user.id));
+}
+
+export function selectReservationsForCancellation(reservations, reservationId, cancelSeries = false) {
+  const reservation = reservations.find((item) => item.id === reservationId);
+  if (!reservation) return [];
+  if (!cancelSeries || !reservation.seriesId) return [reservation];
+  return reservations.filter((item) => item.seriesId === reservation.seriesId);
+}
+
 export function getReservationInterval(reservation) {
   const day = Date.parse(`${reservation.date}T00:00:00Z`) / 60000;
   const [startHour, startMinute] = reservation.start.split(':').map(Number);

@@ -1,4 +1,4 @@
-import { createRecurringCandidates, findConflict, validateReservation } from './conflict.js';
+import { canManageReservation as userCanManageReservation, createRecurringCandidates, findConflict, selectReservationsForCancellation, validateReservation } from './conflict.js';
 import {
   addNotification,
   ensureAdminUser,
@@ -160,9 +160,7 @@ function setupLogin() {
 }
 
 function canManageReservation(reservation) {
-  if (currentUser.role === 'admin') return true;
-  if (reservation.ownerId === currentUser.id) return true;
-  return Boolean(currentUser.isOwner && objects.some((object) => object.name === reservation.resource && object.ownerId === currentUser.id));
+  return userCanManageReservation(reservation, currentUser, objects);
 }
 
 function setupOverview() {
@@ -224,9 +222,11 @@ function setupOverview() {
   const cancel = async (id, entireSeries = false) => {
     const reservation = reservations.find((item) => item.id === id);
     if (!reservation || !canManageReservation(reservation)) return;
-    const targets = entireSeries && reservation.seriesId
-      ? reservations.filter((item) => item.seriesId === reservation.seriesId)
-      : [reservation];
+    const targets = selectReservationsForCancellation(reservations, id, entireSeries);
+    if (targets.some((item) => !canManageReservation(item))) {
+      window.alert('Du hast nicht die Berechtigung, alle Reservationen dieser Serie zu stornieren.');
+      return;
+    }
     const message = entireSeries
       ? `Die ganze Serie mit ${targets.length} Terminen für «${reservation.resource}» stornieren?`
       : `Reservation für «${reservation.resource}» am ${reservation.date} von ${reservation.start} bis ${reservation.end} stornieren?`;
