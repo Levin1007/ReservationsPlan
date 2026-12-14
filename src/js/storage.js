@@ -315,7 +315,7 @@ export function markNotificationsRead(userId, storage = globalThis.localStorage)
 
 export function exportReservations(reservations, objects = null, users = null) {
   if (!objects || !users) return JSON.stringify({ version: 1, reservations }, null, 2);
-  const publicUsers = users.map(({ passwordHash, ...user }) => user);
+  const publicUsers = users.map(({ passwordHash, ...user }) => ({ ...user, isOwner: Boolean(user.isOwner) }));
   return JSON.stringify({ version: 2, reservations, objects, users: publicUsers }, null, 2);
 }
 
