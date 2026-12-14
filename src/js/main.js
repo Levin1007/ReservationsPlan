@@ -20,7 +20,7 @@ import {
   saveObjects,
   saveReservations,
   setUserOwner,
-  uploadObjectImage,
+  processObjectImage,
 } from './storage.js';
 import { renderAdmin, renderCalendar, renderCalendarDay, renderReservations, renderResourceCards, renderWeek, showMessage } from './ui.js';
 
@@ -597,7 +597,7 @@ function setupObject() {
     const imageFile = document.querySelector('#object-image-file-page').files[0];
     if (imageFile) {
       try {
-        imageUrl = await uploadObjectImage(imageFile);
+        imageUrl = await processObjectImage(imageFile);
       } catch (error) {
         return showMessage(document.querySelector('#object-form-message'), error.message, true);
       }
@@ -621,7 +621,11 @@ function setupObject() {
       amenities: document.querySelector('#object-amenities-page').value.trim(),
     };
     objects = objects.map((object) => object.name === name ? { ...object, ...details } : object);
-    saveObjects(objects);
+    try {
+      saveObjects(objects);
+    } catch {
+      return showMessage(document.querySelector('#object-form-message'), 'Der lokale Browserspeicher ist voll. Bitte verwende ein kleineres Bild oder entferne ein bestehendes Bild.', true);
+    }
     await flushServerStorage();
     sessionStorage.setItem('reservationsplan.success-message', existing ? 'Objekt erfolgreich aktualisiert.' : 'Objekt erfolgreich erstellt.');
     go('objects.html');

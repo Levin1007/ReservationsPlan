@@ -60,13 +60,56 @@ export async function initializeServerStorage(storage = globalThis.localStorage)
   }
 }
 
-export async function uploadObjectImage(file) {
-  const body = new FormData();
-  body.append('image', file);
-  const response = await fetch('/api/images', { method: 'POST', body });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? 'Bild-Upload fehlgeschlagen.');
-  return result.url;
+function readImageDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Die Bilddatei konnte nicht gelesen werden.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function processObjectImage(file) {
+  const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const maxInputSize = 8 * 1024 * 1024;
+  const maxStoredSize = 700 * 1024;
+  if (!file || !imageTypes.includes(file.type)) {
+    throw new Error('Bitte wähle ein JPG-, PNG-, WebP- oder GIF-Bild aus.');
+  }
+  if (file.size > maxInputSize) throw new Error('Die Bilddatei darf höchstens 8 MB gross sein.');
+  if (file.type === 'image/gif') {
+    if (file.size > 500 * 1024) throw new Error('GIF-Bilder dürfen höchstens 500 KB gross sein.');
+    return readImageDataUrl(file);
+  }
+  if (!globalThis.createImageBitmap) {
+    if (file.size > maxStoredSize) throw new Error('Dieser Browser kann das Bild nicht verkleinern. Bitte verwende ein Bild unter 700 KB.');
+    return readImageDataUrl(file);
+  }
+
+  let bitmap;
+  try {
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch {
+      throw new Error('Die Bilddatei konnte nicht gelesen werden.');
+    }
+    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Das Bild kann in diesem Browser nicht verarbeitet werden.');
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const compressedImage = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.78));
+    if (!compressedImage) throw new Error('Das Bild konnte nicht verkleinert werden.');
+    if (compressedImage.size > maxStoredSize) throw new Error('Das verkleinerte Bild ist für den lokalen Browserspeicher noch zu gross. Bitte wähle ein kleineres Bild.');
+    return await readImageDataUrl(compressedImage);
+  } catch (error) {
+    if (error instanceof Error) throw error;
+    throw new Error('Das Bild konnte nicht verarbeitet werden.');
+  } finally {
+    bitmap?.close();
+  }
 }
 
 function legacyHashPassword(password) {
