@@ -2,48 +2,47 @@
 <html lang="de-CH">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reservationsplan - Übersicht</title>
+  <meta name="theme-color" content="#0f766e">
+  <title>Ressourcen finden – Reservationsplan</title>
   <link rel="stylesheet" href="./dist/styles.css"><script type="module" src="./src/js/main.js"></script>
 </head>
-<body data-page="overview" class="min-h-screen bg-slate-100 text-slate-700 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body data-page="overview" class="min-h-screen bg-slate-50 text-slate-700 antialiased dark:bg-slate-950 dark:text-slate-100">
   <div id="app-view">
-    <header class="app-header"><div class="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8"><h1 class="text-xl font-bold">Reservationsplan</h1><div class="flex flex-wrap items-center gap-2 sm:gap-3"><button type="button" id="browser-notifications-button" class="secondary-button" hidden>Browser-Mitteilungen</button><span id="current-user-label" class="text-sm"></span><button type="button" id="logout-button" class="secondary-button">Abmelden</button></div></div></header>
+    <header class="app-header sticky top-0 z-20"><div class="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8"><a href="overview.html" class="flex items-center gap-2 text-xl font-bold"><span class="grid h-9 w-9 place-items-center rounded-lg bg-blue-800 text-white" aria-hidden="true">R</span>Reservationsplan</a><div class="flex flex-wrap items-center gap-2 sm:gap-3"><button type="button" id="browser-notifications-button" class="secondary-button" hidden>Mitteilungen aktivieren</button><span id="current-user-label" class="text-sm"></span><button type="button" id="logout-button" class="secondary-button">Abmelden</button></div></div></header>
     <main class="app-main">
       <nav id="main-nav" class="app-nav overflow-x-auto" aria-label="Hauptnavigation">
-        <a data-page-link="overview" href="overview.html" class="app-nav-link app-nav-link-active whitespace-nowrap">Übersicht &amp; Reservation</a>
+        <a data-page-link="overview" href="overview.html" class="app-nav-link app-nav-link-active whitespace-nowrap">Entdecken &amp; buchen</a>
         <a data-page-link="admin" href="admin.html" class="nav-admin app-nav-link whitespace-nowrap" hidden>Auslastung</a>
-        <a data-page-link="objects" href="objects.html" class="nav-objects app-nav-link whitespace-nowrap" hidden>Objekte</a>
+        <a data-page-link="objects" href="objects.html" class="nav-objects app-nav-link whitespace-nowrap" hidden>Objekte verwalten</a>
         <a data-page-link="users" href="users.html" class="nav-users app-nav-link whitespace-nowrap" hidden>Benutzerrollen</a>
       </nav>
-      <section class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]"><div><div class="mb-3 flex items-end justify-between gap-2"><div><p class="text-sm font-medium text-teal-800 dark:text-teal-300">Heute, <span id="today-label"></span></p><h2 class="mt-1 text-xl font-bold">Ressourcen</h2></div><span id="reservation-count" class="rounded bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"></span></div><div id="overview-list" class="app-panel px-4 md:grid md:grid-cols-2 md:gap-x-6"></div>
-        <section class="mt-6" aria-labelledby="calendar-heading">
-          <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p class="text-sm font-medium text-teal-800 dark:text-teal-300">Monatsansicht</p>
-              <h2 id="calendar-heading" class="mt-1 text-xl font-bold">Auslastung</h2>
-            </div>
-            <label class="flex items-center gap-2 text-sm"><span class="text-slate-600 dark:text-slate-300">Objekt</span><select id="calendar-resource" class="field-control min-w-44"></select></label>
-          </div>
-          <div class="app-panel p-4 sm:p-5">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div class="inline-flex rounded border border-slate-300 dark:border-slate-600" role="group" aria-label="Kalenderansicht">
-                <button type="button" id="calendar-view-week" class="rounded-l px-3 py-2 text-sm font-medium">Woche</button>
-                <button type="button" id="calendar-view-month" class="rounded-r border-l border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-600">Monat</button>
-              </div>
-              <button type="button" id="calendar-prev" class="secondary-button min-h-9 px-3" aria-label="Vorheriger Monat">Zurueck</button>
-              <h3 id="calendar-title" class="text-base font-semibold text-slate-700 dark:text-slate-100"></h3>
-              <button type="button" id="calendar-next" class="secondary-button min-h-9 px-3" aria-label="Naechster Monat">Weiter</button>
-            </div>
-            <div id="calendar-grid" role="grid" aria-label="Monatskalender"></div>
-            <div id="calendar-day-details" class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800" aria-live="polite"></div>
-            <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600 dark:text-slate-300">
-              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span>frei</span>
-              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-amber-500"></span>teilweise belegt</span>
-              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-red-500"></span>voll belegt</span>
-            </div>
-          </div>
-        </section>
-        <section class="mt-8"><h2 class="mb-2 text-xl font-bold">Alle Reservationen</h2><div id="reservations-view" class="app-panel px-4"></div></section></div><aside class="app-panel h-fit p-5 lg:sticky lg:top-5"><p class="text-sm font-medium text-teal-800 dark:text-teal-300">Neue Buchung</p><h2 class="mt-1 text-lg font-bold">Zeitfenster reservieren</h2><p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Ressource, Datum und Uhrzeit auswählen.</p><a href="reservation.html" class="primary-button mt-5 w-full">Reservation erfassen</a></aside></section>
+
+      <section class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-950 via-blue-800 to-sky-800 px-5 py-10 text-white shadow-lg sm:px-9 sm:py-14">
+        <div class="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full border-[36px] border-white/10"></div>
+        <div class="relative max-w-3xl"><p class="text-sm font-semibold uppercase tracking-[.18em] text-sky-100">Einfach planen. Direkt buchen.</p><h1 class="mt-3 text-3xl font-bold leading-tight sm:text-5xl">Finde den passenden Raum oder das richtige Gerät.</h1><p class="mt-4 max-w-2xl text-base text-sky-50 sm:text-lg">Vergleiche Räume und Ausstattung, prüfe freie Zeiten und reserviere in wenigen Schritten.</p></div>
+        <form id="resource-search-form" class="relative mt-8 grid gap-3 rounded-xl bg-white p-3 text-slate-800 shadow-xl sm:grid-cols-2 lg:grid-cols-[minmax(200px,1.5fr)_1fr_1fr_1fr_1fr_auto] lg:items-end">
+          <div><label for="search-query" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">Suchbegriff oder Standort</label><input id="search-query" type="search" class="field-control" placeholder="Raum, Gerät, Gebäude …"></div>
+          <div><label for="search-date" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">Datum</label><input id="search-date" type="date" required class="field-control"></div>
+          <div><label for="search-start" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">Von</label><input id="search-start" type="time" required class="field-control" value="09:00"></div>
+          <div><label for="search-end" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">Bis</label><input id="search-end" type="time" required class="field-control" value="10:00"></div>
+          <div><label for="search-guests" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">Personen / Stück</label><input id="search-guests" type="number" min="1" max="999" value="1" class="field-control"></div>
+          <button type="submit" class="primary-button min-h-11 px-6">Suchen</button>
+        </form>
+      </section>
+
+      <section class="mt-9" aria-labelledby="results-heading">
+        <div class="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p class="text-sm font-medium text-teal-800 dark:text-teal-300">Deine Auswahl</p><h2 id="results-heading" class="mt-1 text-2xl font-bold">Verfügbare Ressourcen</h2></div><label class="flex items-center gap-2 text-sm"><span class="font-medium">Kategorie</span><select id="search-category" class="field-control min-w-36"><option value="">Alle Kategorien</option></select></label></div>
+        <p id="search-summary" class="mb-4 text-sm text-slate-600 dark:text-slate-300" aria-live="polite"></p>
+        <div id="resource-results" class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3"></div>
+      </section>
+
+      <section class="mt-12" aria-labelledby="calendar-heading">
+        <div class="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p class="text-sm font-medium text-teal-800 dark:text-teal-300">Alles im Blick</p><h2 id="calendar-heading" class="mt-1 text-2xl font-bold">Belegungsplan</h2><p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Wähle einen Tag, um die Buchungen und freie Zeitfenster zu sehen.</p></div><label class="flex items-center gap-2 text-sm"><span class="font-medium">Ressource</span><select id="calendar-resource" class="field-control min-w-44"></select></label></div>
+        <div class="app-panel rounded-xl p-4 sm:p-6"><div class="mb-4 flex flex-wrap items-center justify-between gap-3"><div class="inline-flex rounded-lg border border-slate-300 dark:border-slate-600" role="group" aria-label="Kalenderansicht"><button type="button" id="calendar-view-week" class="rounded-l-lg px-4 py-2 text-sm font-medium">Woche</button><button type="button" id="calendar-view-month" class="rounded-r-lg border-l border-slate-300 px-4 py-2 text-sm font-medium dark:border-slate-600">Monat</button></div><div class="flex items-center gap-3"><button type="button" id="calendar-prev" class="secondary-button min-h-9 px-3" aria-label="Vorherige Periode">Zurück</button><h3 id="calendar-title" class="min-w-36 text-center text-base font-semibold"></h3><button type="button" id="calendar-next" class="secondary-button min-h-9 px-3" aria-label="Nächste Periode">Weiter</button></div></div><div id="calendar-grid" role="grid" aria-label="Belegungskalender"></div><div id="calendar-day-details" class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800" aria-live="polite"></div><div class="mt-4 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-300"><span>🟢 Frei</span><span>🟠 Teilweise belegt</span><span>🔴 Stark belegt</span></div></div>
+      </section>
+
+      <section class="mt-12" aria-labelledby="my-reservations-heading"><div class="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p class="text-sm font-medium text-teal-800 dark:text-teal-300">Deine Planung</p><h2 id="my-reservations-heading" class="mt-1 text-2xl font-bold">Reservationen</h2></div><span id="reservation-count" class="rounded-full bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"></span></div><div id="reservations-view" class="app-panel rounded-xl px-4 sm:px-6"></div></section>
+      <footer class="mt-12 border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">Reservationsplan · Einfach reservieren, gemeinsam planen.</footer>
     </main>
   </div>
 </body>
