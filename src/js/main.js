@@ -228,8 +228,8 @@ function setupOverview() {
       ? reservations.filter((item) => item.seriesId === reservation.seriesId)
       : [reservation];
     const message = entireSeries
-      ? `Die ganze Serie mit ${targets.length} Terminen stornieren?`
-      : `Reservation am ${reservation.date} stornieren?`;
+      ? `Die ganze Serie mit ${targets.length} Terminen für «${reservation.resource}» stornieren?`
+      : `Reservation für «${reservation.resource}» am ${reservation.date} von ${reservation.start} bis ${reservation.end} stornieren?`;
     if (!window.confirm(message)) return;
     const targetIds = new Set(targets.map((item) => item.id));
     reservations = reservations.filter((item) => !targetIds.has(item.id));
@@ -524,7 +524,8 @@ function setupObjects() {
       const remove = element('button', 'secondary-button min-h-9 border-red-200 text-red-700', 'Löschen');
       remove.type = 'button';
       remove.addEventListener('click', async () => {
-        if (!window.confirm(`Objekt "${object.name}" löschen?`)) return;
+        const linkedCount = reservations.filter((item) => item.resource === object.name).length;
+        if (!window.confirm(`Objekt «${object.name}» und ${linkedCount} zugehörige Reservation(en) endgültig löschen?`)) return;
         objects = objects.filter((item) => item.id !== object.id);
         reservations = reservations.filter((item) => item.resource !== object.name);
         saveObjects(objects);
